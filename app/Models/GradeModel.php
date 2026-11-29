@@ -804,7 +804,7 @@ class GradeModel extends Model
             return [];
         }
 
-        $select = 'g.section_id, g.offering_id, g.subject_code, g.academic_year, s.program, s.year_level, s.section';
+        $select = 'g.section_id, g.offering_id, g.subject_code, g.academic_year, s.program, s.year_level, s.section, g.submitted_by';
 
         if ($withTimestamp !== null) {
             $select .= ', g.' . $withTimestamp;
@@ -837,6 +837,13 @@ class GradeModel extends Model
                     'year_level'    => $row['year_level'],
                     'section'       => $row['section'],
                     'student_count' => 0,
+                    // Every enrollment in a class is submitted in one batch
+                    // by the same faculty, so this is uniform per class —
+                    // callers compare it against the logged-in chair/dean's
+                    // own id to flag a self-submitted class (see
+                    // Chairperson\GradeApprovalController::index(),
+                    // Dean\GradeApprovalController::index()).
+                    'submitted_by'  => $row['submitted_by'] !== null ? (int) $row['submitted_by'] : null,
                 ];
 
                 if ($withTimestamp !== null) {

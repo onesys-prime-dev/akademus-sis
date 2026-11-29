@@ -48,15 +48,56 @@ class GradeApprovalController extends BaseController
 
         $programs   = array_values(array_unique($programs));
         $gradeModel = new GradeModel();
+        $selfId     = (int) auth()->id();
 
         return view('chairperson/grade_approvals', [
             'pageTitle'      => 'Grade Approvals',
             'user'           => ['name' => auth()->user()->username ?? 'Chairperson', 'role' => (count($deptNames) === 1 ? $deptNames[0] . ' - ' : '') . 'Chairperson'],
             'deptName'       => count($deptNames) === 1 ? $deptNames[0] : implode(', ', $deptNames),
-            'classes'        => $gradeModel->submittedClasses($programs),
-            'recommendedClasses' => $gradeModel->recommendedClasses($programs),
-            'changeRequests' => (new GradeChangeRequestModel())->pendingForPrograms($programs),
+            'classes'        => $this->flagSelfSubmitted($gradeModel->submittedClasses($programs), $selfId),
+            'recommendedClasses' => $this->flagSelfSubmitted($gradeModel->recommendedClasses($programs), $selfId),
+            'changeRequests' => $this->flagSelfRequested((new GradeChangeRequestModel())->pendingForPrograms($programs), $selfId),
         ]);
+    }
+
+    /**
+     * Marks each class row with whether the logged-in chairperson is also
+     * the faculty who submitted its grades (dual-hat chairperson+faculty
+     * accounts — see ChairpersonController::addFacultyAccess()). A visible
+     * flag, not a block: small departments where this is unavoidable still
+     * need to be able to recommend the class forward.
+     *
+     * @param list<array<string, mixed>> $classes
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function flagSelfSubmitted(array $classes, int $selfId): array
+    {
+        foreach ($classes as &$class) {
+            $class['is_self_submitted'] = ($class['submitted_by'] ?? null) === $selfId;
+        }
+        unset($class);
+
+        return $classes;
+    }
+
+    /**
+     * Same idea as flagSelfSubmitted(), for grade-change requests: whether
+     * the logged-in chairperson is also the faculty who requested the
+     * correction they're now being asked to recommend.
+     *
+     * @param list<array<string, mixed>> $requests
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function flagSelfRequested(array $requests, int $selfId): array
+    {
+        foreach ($requests as &$request) {
+            $request['is_self_requested'] = (int) ($request['requested_by'] ?? 0) === $selfId;
+        }
+        unset($request);
+
+        return $requests;
     }
 
     public function show()
@@ -145,7 +186,7 @@ class GradeApprovalController extends BaseController
         return view('chairperson/grade_change_requests', [
             'pageTitle' => 'Grade Correction Requests',
             'user'      => ['name' => auth()->user()->username ?? 'Chairperson', 'role' => 'Chairperson'],
-            'requests'  => (new GradeChangeRequestModel())->pendingChairRecommendation($programs),
+            'requests'  => $this->flagSelfRequested((new GradeChangeRequestModel())->pendingChairRecommendation($programs), (int) auth()->id()),
         ]);
     }
 

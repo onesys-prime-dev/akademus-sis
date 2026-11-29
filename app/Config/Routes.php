@@ -413,6 +413,7 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
     $routes->post('college/(:num)/update', 'Dean\CollegeController::update/$1');
     $routes->post('college/(:num)/departments', 'Dean\CollegeController::storeSubDepartment/$1');
     $routes->get('college/departments/(:num)', 'Dean\CollegeController::department/$1');
+    $routes->post('college/departments/(:num)/add-faculty-access', 'Dean\CollegeController::addFacultyAccess/$1');
     $routes->post('college/departments/(:num)/store-chair', 'Dean\CollegeController::storeChair/$1');
     $routes->post('college/departments/(:num)/chair/(:num)/remove', 'Dean\CollegeController::removeChair/$1/$2');
 
@@ -522,6 +523,7 @@ $routes->group('chairperson', ['filter' => 'group:chairperson'], function ($rout
     $routes->post('profile/password', 'ChairpersonController::updatePassword');
     $routes->post('profile/photo', 'ChairpersonController::uploadPhoto');
     $routes->post('profile/photo/remove', 'ChairpersonController::removePhoto');
+    $routes->post('profile/add-faculty-access', 'ChairpersonController::addFacultyAccess');
     $routes->post('schedule/sync', 'ChairpersonController::sync');
     $routes->post('schedule/faculty-override', 'ChairpersonController::recordFacultyOverride');
     $routes->get('schedule/state', 'ChairpersonController::state');

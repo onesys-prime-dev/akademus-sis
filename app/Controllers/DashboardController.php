@@ -31,16 +31,22 @@ class DashboardController extends BaseController
             return redirect()->to('/finance/dashboard');
         }
 
+        // Leadership groups take priority over 'faculty' — a dean or
+        // chairperson who also teaches (see ChairpersonController
+        // ::addFacultyAccess() / Dean\CollegeController::addFacultyAccess())
+        // still lands on their leadership portal first; they reach their
+        // teaching view through the portal switcher in the user menu
+        // instead (see layouts/admin_console.php).
         if ($user->inGroup('dean')) {
             return redirect()->to('/dean/dashboard');
         }
 
-        if ($user->inGroup('faculty')) {
-            return redirect()->to('/faculty/dashboard');
-        }
-
         if ($user->inGroup('chairperson')) {
             return redirect()->to('/chairperson/overview');
+        }
+
+        if ($user->inGroup('faculty')) {
+            return redirect()->to('/faculty/dashboard');
         }
 
         if ($user->inGroup('student')) {

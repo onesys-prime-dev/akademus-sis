@@ -298,6 +298,43 @@ if (auth()->loggedIn()) {
 // wired per page, by reading which role prefix the current URL is under.
 $notifRole = service('request')->getUri()->getSegment(1) ?: 'admin';
 
+// Portal Switcher: every dashboard this account's Shield groups unlock,
+// read directly off auth()->user() so it works unmodified on every portal's
+// copy of this layout — no per-controller wiring needed. 'admin' and
+// 'superadmin' collapse onto the same Admin Console entry. Only rendered in
+// the user menu when there's more than one, i.e. actually a dual-hat
+// account (dean+faculty, chairperson+faculty, etc. — see
+// ChairpersonController::addFacultyAccess() / Dean\CollegeController
+// ::addFacultyAccess(), which are what grant 'faculty' to a leadership
+// account in the first place).
+$portalCatalog = [
+    'admin'       => ['label' => 'Admin Console',     'icon' => 'shield_person',       'url' => 'admin/dashboard'],
+    'registrar'   => ['label' => 'Registrar Portal',   'icon' => 'badge',               'url' => 'registrar/dashboard'],
+    'finance'     => ['label' => 'Finance Portal',     'icon' => 'payments',            'url' => 'finance/dashboard'],
+    'dean'        => ['label' => 'Dean Portal',        'icon' => 'account_balance',     'url' => 'dean/dashboard'],
+    'chairperson' => ['label' => 'Chairperson Portal', 'icon' => 'supervisor_account',  'url' => 'chairperson/overview'],
+    'faculty'     => ['label' => 'Faculty Portal',     'icon' => 'school',              'url' => 'faculty/dashboard'],
+    'student'     => ['label' => 'Student Portal',     'icon' => 'backpack',            'url' => 'student/dashboard'],
+];
+
+$myPortals = [];
+
+if (auth()->loggedIn()) {
+    $authUser = auth()->user();
+
+    if ($authUser->inGroup('admin', 'superadmin')) {
+        $myPortals['admin'] = $portalCatalog['admin'];
+    }
+
+    foreach (['registrar', 'finance', 'dean', 'chairperson', 'faculty', 'student'] as $g) {
+        if ($authUser->inGroup($g)) {
+            $myPortals[$g] = $portalCatalog[$g];
+        }
+    }
+}
+
+$showPortalSwitcher = count($myPortals) > 1;
+
 // Forced first-login password change (see AccountController::setTempPassword
 // and StudentModel::promoteFromApplicant). Checked via a raw column read,
 // same convention used elsewhere in this layout/controllers for custom
@@ -429,6 +466,17 @@ $pageHelp ??= [
                             <span class="ac-user-menu__role"><?= esc($userRoleLabel) ?></span>
                         </div>
                     </div>
+                    <?php if ($showPortalSwitcher): ?>
+                        <hr>
+                        <div class="ac-user-menu__section-label">Switch Portal</div>
+                        <?php foreach ($myPortals as $g => $p): ?>
+                            <a href="<?= site_url($p['url']) ?>" class="ac-user-menu__item<?= $notifRole === $g ? ' is-current' : '' ?>">
+                                <span class="ac-user-menu__item-icon material-symbols-outlined"><?= esc($p['icon']) ?></span>
+                                <span><?= esc($p['label']) ?></span>
+                                <?php if ($notifRole === $g): ?><span class="ac-user-menu__current-tag">Current</span><?php endif ?>
+                            </a>
+                        <?php endforeach ?>
+                    <?php endif ?>
                     <hr>
                     <a href="<?= site_url($notifRole === 'admin' ? 'admin/academic-settings' : $notifRole . '/profile') ?>" class="ac-user-menu__item">
                         <span class="ac-user-menu__item-icon material-symbols-outlined"><?= $notifRole === 'admin' ? 'settings' : 'person' ?></span>

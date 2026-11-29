@@ -99,6 +99,12 @@
         <div class="ac-panel mc-dept-panel">
             <div class="ac-panel__head">
                 <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">badge</span>Faculty Members <span class="mc-code-pill"><?= count($facultyMembers) ?></span></h3>
+                <?php if (! $deanAlreadyFaculty): ?>
+                    <form method="post" action="<?= site_url('dean/college/departments/' . $department['dept_id'] . '/add-faculty-access') ?>">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="ac-btn-outline" title="Lets you appear in the instructor list for this department">+ Add Myself as Faculty</button>
+                    </form>
+                <?php endif ?>
             </div>
             <div>
                 <?php if (empty($facultyMembers)): ?>
@@ -153,6 +159,22 @@
                     <?php endforeach ?>
                 <?php endif ?>
             </div>
+            <?php
+            $alreadyHereIds  = array_column($facultyMembers, 'id');
+            $addableExisting = array_values(array_filter($staffCandidates, static fn (array $u): bool => ! in_array($u['id'], $alreadyHereIds, true)));
+            ?>
+            <?php if ($addableExisting !== []): ?>
+                <form method="post" action="<?= site_url('dean/college/departments/' . $department['dept_id'] . '/add-faculty-access') ?>" style="display:flex; gap:8px; padding:14px 20px; border-top:1px solid var(--color-border);">
+                    <select name="user_id" class="ac-input" required>
+                        <option value="">Add an existing staff member as faculty here…</option>
+                        <?php foreach ($addableExisting as $u): ?>
+                            <option value="<?= (int) $u['id'] ?>"><?= esc($u['username']) ?><?= $u['email'] !== null ? ' — ' . esc($u['email']) : '' ?></option>
+                        <?php endforeach ?>
+                    </select>
+                    <?= csrf_field() ?>
+                    <button type="submit" class="ac-btn ac-btn-secondary" style="white-space:nowrap;">Add</button>
+                </form>
+            <?php endif ?>
         </div>
 
         <!-- Programs (read-only — curriculum/program ownership stays with Admin) -->

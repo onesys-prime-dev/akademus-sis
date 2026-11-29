@@ -35,13 +35,35 @@ class GradeApprovalController extends BaseController
 
         $programs   = DeanController::programsOfColleges($collegeIds);
         $gradeModel = new GradeModel();
+        $selfId     = (int) auth()->id();
 
         return view('dean/grade_approvals', [
             'pageTitle'    => 'Grade Approvals',
             'collegeName'  => count($collegeNames) === 1 ? $collegeNames[0] : implode(', ', $collegeNames),
-            'classes'      => $gradeModel->recommendedForDean($programs),
-            'notedClasses' => $gradeModel->notedClasses($programs),
+            'classes'      => $this->flagSelfSubmitted($gradeModel->recommendedForDean($programs), $selfId),
+            'notedClasses' => $this->flagSelfSubmitted($gradeModel->notedClasses($programs), $selfId),
         ] + DeanPortal::shell('grade-approvals'));
+    }
+
+    /**
+     * Marks each class row with whether the logged-in dean is also the
+     * faculty who submitted its grades (dual-hat dean+faculty accounts —
+     * see Dean\CollegeController::addFacultyAccess()). A visible flag, not
+     * a block — small colleges where this is unavoidable still need to be
+     * able to note the class forward.
+     *
+     * @param list<array<string, mixed>> $classes
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function flagSelfSubmitted(array $classes, int $selfId): array
+    {
+        foreach ($classes as &$class) {
+            $class['is_self_submitted'] = ($class['submitted_by'] ?? null) === $selfId;
+        }
+        unset($class);
+
+        return $classes;
     }
 
     public function show()

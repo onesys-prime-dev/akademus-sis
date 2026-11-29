@@ -21,9 +21,17 @@ class GradeChangeApprovalController extends BaseController
         $collegeIds = (new SchedulingAuthorization())->authorizedDepartmentIds((int) auth()->id());
         $programs   = DeanController::programsOfColleges($collegeIds);
 
+        $requests = $programs === [] ? [] : (new GradeChangeRequestModel())->pendingDeanRecommendation($programs);
+        $selfId   = (int) auth()->id();
+
+        foreach ($requests as &$request) {
+            $request['is_self_requested'] = (int) ($request['requested_by'] ?? 0) === $selfId;
+        }
+        unset($request);
+
         return view('dean/grade_change_requests', [
             'pageTitle' => 'Grade Correction Requests',
-            'requests'  => $programs === [] ? [] : (new GradeChangeRequestModel())->pendingDeanRecommendation($programs),
+            'requests'  => $requests,
         ] + DeanPortal::shell('grade-change-requests'));
     }
 

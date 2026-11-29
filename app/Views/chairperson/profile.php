@@ -90,6 +90,40 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
         </form>
     </div>
 
+    <?php if ($hasDepartment): ?>
+    <div class="panel">
+        <h2>Teaching Access</h2>
+        <div class="panel-sub">Being marked as faculty lets you appear in the instructor list when plotting classes for your department.</div>
+
+        <?php if ($alreadyFaculty): ?>
+            <div class="flash success">You're already set up to teach in your department.</div>
+        <?php else: ?>
+            <form method="post" action="<?= site_url('chairperson/profile/add-faculty-access') ?>">
+                <?= csrf_field() ?>
+                <button type="submit" class="btn btn-primary">Add myself as faculty</button>
+            </form>
+        <?php endif ?>
+
+        <?php if ($coChairs !== []): ?>
+            <div class="hint" style="margin-top:16px;">Other chairpersons in your department</div>
+            <?php foreach ($coChairs as $c): ?>
+                <div class="field-row" style="align-items:center; margin-top:8px;">
+                    <span style="flex:1;"><?= esc($c['username']) ?></span>
+                    <?php if ($c['already_faculty']): ?>
+                        <span class="hint">Already set up to teach</span>
+                    <?php else: ?>
+                        <form method="post" action="<?= site_url('chairperson/profile/add-faculty-access') ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="user_id" value="<?= (int) $c['id'] ?>">
+                            <button type="submit" class="btn btn-secondary">Add as faculty</button>
+                        </form>
+                    <?php endif ?>
+                </div>
+            <?php endforeach ?>
+        <?php endif ?>
+    </div>
+    <?php endif ?>
+
     <div class="panel">
         <h2>Change Password</h2>
         <div class="panel-sub">Choose a new password of at least 8 characters.</div>

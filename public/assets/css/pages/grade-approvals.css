@@ -364,3 +364,10 @@
     .ga-record-history-item header { align-items:flex-start; flex-direction:column; gap:7px; }
     .ga-record-audit { grid-template-columns:1fr; }
 }
+
+/* Conflict-of-interest flag: the approving chair/dean is also the faculty
+   who submitted/requested this — a visible audit flag, never a block (see
+   Chairperson\GradeApprovalController::flagSelfSubmitted() / flagSelfRequested(),
+   Dean\GradeApprovalController, Dean\GradeChangeApprovalController). */
+.ga-self-badge { display:inline-flex; align-items:center; gap:4px; margin-left:7px; padding:3px 8px; border-radius:999px; background:var(--color-warning-soft); color:var(--color-warning); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; vertical-align:middle; }
+.ga-self-badge .material-symbols-outlined { font-size:12px; }

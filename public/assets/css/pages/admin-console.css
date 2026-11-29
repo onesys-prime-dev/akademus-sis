@@ -415,6 +415,13 @@ html, .ac-page { height: 100%; }
 .ac-user-menu__item--danger:hover { background: var(--color-danger-soft); }
 .ac-user-menu__item--danger:hover .ac-user-menu__item-icon { color: var(--color-danger); }
 
+/* Portal Switcher — shown only for a dual-hat account (dean+faculty,
+   chairperson+faculty, ...). See layouts/admin_console.php's $myPortals. */
+.ac-user-menu__section-label { padding: 4px 6px 2px; color: var(--color-text-tertiary); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.ac-user-menu__item.is-current { background: var(--color-primary-soft); color: var(--color-primary); }
+.ac-user-menu__item.is-current .ac-user-menu__item-icon { color: var(--color-primary); }
+.ac-user-menu__current-tag { margin-left: auto; padding: 2px 7px; border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-text-on-primary); font-size: 9.5px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+
 /* Main area */
 
 .ac-main {

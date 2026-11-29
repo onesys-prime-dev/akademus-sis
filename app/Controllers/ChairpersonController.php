@@ -4172,13 +4172,16 @@ class ChairpersonController extends BaseController
     public function profile()
     {
         $account    = auth()->user();
+        $userId     = (int) auth()->id();
         $subDeptIds = $this->authorizedSubDeptIds();
         $deptCodes  = $subDeptIds === [] ? [] : array_column(
             db_connect()->table('departments')->whereIn('dept_id', $subDeptIds)->orderBy('name')->get()->getResultArray(),
             'code'
         );
 
-        $photoMime = db_connect()->table('users')->select('photo_mime')->where('id', (int) auth()->id())->get()->getRowArray()['photo_mime'] ?? null;
+        $photoMime = db_connect()->table('users')->select('photo_mime')->where('id', $userId)->get()->getRowArray()['photo_mime'] ?? null;
+
+        $myAffiliatedDeptIds = array_column((new FacultyDepartmentModel())->departmentsForFacultyBatch([$userId])[$userId] ?? [], 'sub_dept_id');
 
         return view('chairperson/profile', [
             'pageTitle' => 'Profile',
@@ -4187,14 +4190,139 @@ class ChairpersonController extends BaseController
                 'role' => $this->chairpersonRoleLabel(),
             ],
             'account' => [
-                'id'         => (int) auth()->id(),
+                'id'         => $userId,
                 'username'   => $account->username ?? '',
                 'email'      => $account->getEmail() ?? '',
                 'photo_mime' => $photoMime,
             ],
             'deptName' => $this->authorizedDeptNamesJoined(),
             'deptCode' => $deptCodes === [] ? null : implode(', ', $deptCodes),
+
+            // "Also teach" self-service (see addFacultyAccess()) — lets a
+            // chairperson become an assignable instructor in their own
+            // department without needing an admin to use Add Faculty.
+            'hasDepartment'   => $subDeptIds !== [],
+            'alreadyFaculty'  => array_intersect($myAffiliatedDeptIds, $subDeptIds) !== [],
+            'coChairs'        => $this->coChairCandidates($subDeptIds, $userId),
         ]);
+    }
+
+    /**
+     * Co-chairpersons (primary or delegated) of any department this
+     * chairperson is authorized for, excluding themselves — the "existing
+     * accounts within their department" addFacultyAccess() may also mark as
+     * faculty, alongside the chairperson themselves.
+     *
+     * @param list<int> $subDeptIds
+     *
+     * @return list<array{id:int, username:string, already_faculty:bool}>
+     */
+    private function coChairCandidates(array $subDeptIds, int $excludeUserId): array
+    {
+        if ($subDeptIds === []) {
+            return [];
+        }
+
+        $db = db_connect();
+
+        $primary = $db->table('users u')
+            ->select('u.id, u.username')
+            ->join('auth_groups_users g', 'g.user_id = u.id')
+            ->where('g.group', 'chairperson')
+            ->whereIn('u.sub_department_id', $subDeptIds)
+            ->where('u.deleted_at', null)
+            ->get()->getResultArray();
+
+        $delegated = $db->table('users u')
+            ->select('u.id, u.username')
+            ->join('department_schedulers sds', 'sds.user_id = u.id')
+            ->whereIn('sds.department_id', $subDeptIds)
+            ->where('u.deleted_at', null)
+            ->get()->getResultArray();
+
+        $byId = [];
+
+        foreach (array_merge($primary, $delegated) as $row) {
+            $id = (int) $row['id'];
+
+            if ($id === $excludeUserId) {
+                continue;
+            }
+
+            $byId[$id] = $row['username'];
+        }
+
+        if ($byId === []) {
+            return [];
+        }
+
+        $affiliated = (new FacultyDepartmentModel())->departmentsForFacultyBatch(array_keys($byId));
+
+        $out = [];
+
+        foreach ($byId as $id => $username) {
+            $out[] = [
+                'id'              => $id,
+                'username'        => $username,
+                'already_faculty' => array_intersect(array_column($affiliated[$id] ?? [], 'sub_dept_id'), $subDeptIds) !== [],
+            ];
+        }
+
+        usort($out, static fn (array $a, array $b): int => strcasecmp($a['username'], $b['username']));
+
+        return $out;
+    }
+
+    /**
+     * Self-service: marks either this chairperson, or an existing
+     * co-chairperson of one of their own departments, as faculty — granting
+     * both the Shield 'faculty' group and a faculty_departments affiliation
+     * (never a brand-new account; that stays Admin's via Add Faculty on
+     * Admin\DepartmentController). Without this, facultyPanel()/sync()'s
+     * assignable-instructor list has no path for a chairperson to appear in
+     * it unless an admin separately adds them as faculty.
+     */
+    public function addFacultyAccess()
+    {
+        $subDeptIds = $this->authorizedSubDeptIds();
+
+        if ($subDeptIds === []) {
+            return redirect()->back()->with('errors', ['You are not assigned to a department yet.']);
+        }
+
+        $myId   = (int) auth()->id();
+        $userId = (int) ($this->request->getPost('user_id') ?: $myId);
+
+        if ($userId !== $myId) {
+            $eligible = in_array($userId, array_column($this->coChairCandidates($subDeptIds, $myId), 'id'), true);
+
+            if (! $eligible) {
+                return redirect()->back()->with('errors', ['That account is not eligible — only yourself or a co-chairperson of your department can be added this way.']);
+            }
+        }
+
+        $users = auth()->getProvider();
+        $user  = $users->findById($userId);
+
+        if ($user === null || ! $user->active) {
+            return redirect()->back()->with('errors', ['Selected account not found or inactive.']);
+        }
+
+        if (! $user->inGroup('faculty')) {
+            $user->addGroup('faculty');
+        }
+
+        $fd = new FacultyDepartmentModel();
+
+        foreach ($subDeptIds as $subDeptId) {
+            $fd->addAffiliation($userId, $subDeptId, false, $myId, 'chairperson');
+        }
+
+        $message = $userId === $myId
+            ? 'You can now be assigned to teach subjects in your department.'
+            : "{$user->username} can now be assigned to teach subjects in your department.";
+
+        return redirect()->to('/chairperson/profile')->with('message', $message);
     }
 
     /**

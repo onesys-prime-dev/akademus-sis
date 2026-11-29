@@ -25,7 +25,7 @@
 <?php else: ?>
     <?php foreach ($requests as $r): ?>
         <div class="req-card" data-request-id="<?= (int) $r['request_id'] ?>">
-            <h3><?= esc($r['subject_code']) ?> &middot; <?= esc($r['student_username']) ?></h3>
+            <h3><?= esc($r['subject_code']) ?> &middot; <?= esc($r['student_username']) ?><?php if ($r['is_self_requested']): ?><span class="ga-self-badge" title="You requested this correction as faculty"><span class="material-symbols-outlined" aria-hidden="true">person</span>Your own request</span><?php endif ?></h3>
             <div class="req-meta"><?= esc($r['program']) ?> &middot; <?= esc($r['year_level']) ?> &middot; Section <?= esc($r['section']) ?> &middot; <?= esc($r['academic_year']) ?> &middot; Requested by <?= esc($r['requested_by_username']) ?></div>
             <div class="req-change"><span><?= esc($r['current_value']) ?></span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span><span><?= esc($r['requested_value']) ?></span></div>
             <p class="req-reason"><?= esc($r['reason']) ?></p>

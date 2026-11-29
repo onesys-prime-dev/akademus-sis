@@ -192,16 +192,71 @@ class CollegeController extends BaseController
             'dept_id'
         );
 
+        $myId              = (int) auth()->id();
+        $myAffiliatedDepts = array_column((new FacultyDepartmentModel())->departmentsForFacultyBatch([$myId])[$myId] ?? [], 'sub_dept_id');
+
         return view('dean/college/department', [
-            'pageTitle'       => $department['name'],
-            'college'         => $college,
-            'department'      => $department,
-            'programs'        => $programs,
-            'facultyMembers'  => $facultyMembers,
-            'facultyCount'    => count($facultyMembers),
-            'studentCount'    => $this->countInGroupBySubDept((int) $deptId, 'student'),
-            'staffCandidates' => $this->staffCandidates((int) $deptId, array_map('intval', $collegeDeptIds)),
+            'pageTitle'        => $department['name'],
+            'college'          => $college,
+            'department'       => $department,
+            'programs'         => $programs,
+            'facultyMembers'   => $facultyMembers,
+            'facultyCount'     => count($facultyMembers),
+            'studentCount'     => $this->countInGroupBySubDept((int) $deptId, 'student'),
+            'staffCandidates'  => $this->staffCandidates((int) $deptId, array_map('intval', $collegeDeptIds)),
+            // "Also teach" self-service (see addFacultyAccess()) — lets a
+            // dean become an assignable instructor in one of their own
+            // college's departments, the same gap this fixes for chairpersons.
+            'deanAlreadyFaculty' => in_array((int) $deptId, $myAffiliatedDepts, true),
         ] + DeanPortal::shell('college'));
+    }
+
+    /**
+     * Self-service: marks either this dean, or an existing faculty/
+     * chairperson account already in their college (same pool as
+     * storeChair()'s staffCandidates()), as faculty of this specific
+     * department — granting both the Shield 'faculty' group and a
+     * faculty_departments affiliation. Never a brand-new account; that
+     * stays Admin's via Add Faculty on Admin\DepartmentController.
+     */
+    public function addFacultyAccess($deptId)
+    {
+        $department = $this->requireDepartment((int) $deptId);
+
+        $myId   = (int) auth()->id();
+        $userId = (int) ($this->request->getPost('user_id') ?: $myId);
+
+        if ($userId !== $myId) {
+            $collegeDeptIds = array_map('intval', array_column(
+                (new DepartmentModel())->where('college_id', $department['college_id'])->findAll(),
+                'dept_id'
+            ));
+
+            $eligible = in_array($userId, array_column($this->staffCandidates((int) $deptId, $collegeDeptIds), 'id'), true);
+
+            if (! $eligible) {
+                return redirect()->back()->with('errors', ['That account is not eligible — only yourself or an existing faculty/chairperson account in your college can be added this way.']);
+            }
+        }
+
+        $users = auth()->getProvider();
+        $user  = $users->findById($userId);
+
+        if ($user === null || ! $user->active) {
+            return redirect()->back()->with('errors', ['Selected account not found or inactive.']);
+        }
+
+        if (! $user->inGroup('faculty')) {
+            $user->addGroup('faculty');
+        }
+
+        (new FacultyDepartmentModel())->addAffiliation($userId, (int) $deptId, false, $myId, 'dean');
+
+        $message = $userId === $myId
+            ? "You can now be assigned to teach subjects in {$department['name']}."
+            : "{$user->username} can now be assigned to teach subjects in {$department['name']}.";
+
+        return redirect()->to("/dean/college/departments/{$deptId}")->with('message', $message);
     }
 
     public function storeChair($id)

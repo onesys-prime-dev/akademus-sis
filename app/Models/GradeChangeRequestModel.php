@@ -559,7 +559,7 @@ class GradeChangeRequestModel extends Model
         }
 
         $query = $this->db->table('grade_change_requests r')
-            ->select('r.request_id, r.grade_id, r.current_value, r.requested_value, r.reason, r.created_at,
+            ->select('r.request_id, r.grade_id, r.current_value, r.requested_value, r.reason, r.created_at, r.requested_by,
                       g.subject_code, g.academic_year, g.section_id, s.program, s.year_level, s.section,
                       su.username AS student_username, fu.username AS requested_by_username')
             ->join('grades g', 'g.grade_id = r.grade_id')
@@ -588,7 +588,7 @@ class GradeChangeRequestModel extends Model
         }
 
         return $this->db->table('grade_change_requests r')
-            ->select('r.request_id, r.grade_id, r.current_value, r.requested_value, r.reason, r.created_at,
+            ->select('r.request_id, r.grade_id, r.current_value, r.requested_value, r.reason, r.created_at, r.requested_by,
                       g.subject_code, g.academic_year, s.program, s.year_level, s.section,
                       su.username AS student_username, fu.username AS requested_by_username')
             ->join('grades g', 'g.grade_id = r.grade_id')
