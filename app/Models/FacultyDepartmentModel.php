@@ -339,6 +339,27 @@ class FacultyDepartmentModel extends Model
 
     private function syncPrimaryToUser(int $userId, int $subDeptId): void
     {
+        // sub_department_id/department_id are overloaded columns: for a
+        // plain faculty member they mean "primary teaching home", but for a
+        // chairperson/dean they instead mean "which department they chair"
+        // / "which college they dean" — set exclusively by
+        // Admin\DepartmentController::storeChair()/Admin\CollegeController
+        // ::storeDean(). Mirroring a faculty primary-department change onto
+        // these columns for such an account would silently overwrite that
+        // separate identity. Confirmed reachable (and once actually
+        // triggered, corrupting a live dean's sub_department_id) via both
+        // this method's own callers — a dean/chairperson's "Add myself as
+        // faculty" self-service, and Admin's pre-existing "Add Faculty" /
+        // "Set primary affiliation" actions when the target happens to
+        // also be a chairperson. Their faculty_departments.is_primary flag,
+        // tracked in this table alone, is sufficient for them — no mirror
+        // onto `users` is needed or safe.
+        $authUser = auth()->getProvider()->findById($userId);
+
+        if ($authUser !== null && ($authUser->inGroup('chairperson') || $authUser->inGroup('dean'))) {
+            return;
+        }
+
         $user = db_connect()->table('users')->select('department_id')->where('id', $userId)->get()->getRowArray();
 
         $update = ['sub_department_id' => $subDeptId];

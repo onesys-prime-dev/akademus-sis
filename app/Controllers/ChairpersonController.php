@@ -4331,25 +4331,14 @@ class ChairpersonController extends BaseController
             $user->addGroup('faculty');
         }
 
-        // addAffiliation() auto-promotes a user's FIRST-EVER affiliation to
-        // primary (a real faculty member must always have exactly one),
-        // which syncs users.sub_department_id/department_id to match —
-        // fields that also identify THIS chairperson's own home department
-        // and college. Snapshot and restore them so adding faculty access
-        // can never silently overwrite who they actually chair.
-        $users_t = db_connect()->table('users');
-        $before  = $users_t->select('sub_department_id, department_id')->where('id', $userId)->get()->getRowArray();
-
+        // FacultyDepartmentModel::syncPrimaryToUser() itself now skips any
+        // chairperson/dean account, so this can never overwrite the
+        // target's own leadership identity — see that method's docblock.
         $fd = new FacultyDepartmentModel();
 
         foreach ($subDeptIds as $subDeptId) {
             $fd->addAffiliation($userId, $subDeptId, false, $myId, 'chairperson');
         }
-
-        $users_t->where('id', $userId)->update([
-            'sub_department_id' => $before['sub_department_id'],
-            'department_id'     => $before['department_id'],
-        ]);
 
         $message = $userId === $myId
             ? 'You can now be assigned to teach subjects in your department.'

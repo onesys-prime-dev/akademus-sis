@@ -250,7 +250,11 @@ class CollegeController extends BaseController
             $user->addGroup('faculty');
         }
 
-        $this->addAffiliationPreservingIdentity($userId, (int) $deptId, 'dean');
+        // FacultyDepartmentModel::syncPrimaryToUser() itself now skips any
+        // chairperson/dean account, so this can never overwrite the
+        // caller's (or target's) own leadership identity — see that
+        // method's docblock.
+        (new FacultyDepartmentModel())->addAffiliation($userId, (int) $deptId, false, $myId, 'dean');
 
         $message = $userId === $myId
             ? "You can now be assigned to teach subjects in {$department['name']}."
@@ -314,29 +318,6 @@ class CollegeController extends BaseController
         }
 
         return redirect()->to("/dean/college/departments/{$deptId}")->with('message', 'Faculty access removed.');
-    }
-
-    /**
-     * addAffiliation() auto-promotes a user's FIRST-EVER faculty
-     * affiliation to primary (a real faculty member must always have
-     * exactly one), which syncs users.sub_department_id/department_id to
-     * match. Those two columns are overloaded — they're also how a
-     * chairperson's home department and a dean's own college are
-     * identified — so for a dean/chairperson adding themselves (or each
-     * other) as faculty, that sync would silently overwrite their own
-     * leadership identity. Snapshot and restore it around the call.
-     */
-    private function addAffiliationPreservingIdentity(int $userId, int $deptId, string $actorRole): void
-    {
-        $users  = db_connect()->table('users');
-        $before = $users->select('sub_department_id, department_id')->where('id', $userId)->get()->getRowArray();
-
-        (new FacultyDepartmentModel())->addAffiliation($userId, $deptId, false, (int) auth()->id(), $actorRole);
-
-        $users->where('id', $userId)->update([
-            'sub_department_id' => $before['sub_department_id'],
-            'department_id'     => $before['department_id'],
-        ]);
     }
 
     public function storeChair($id)
