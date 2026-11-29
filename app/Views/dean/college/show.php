@@ -7,15 +7,21 @@
 </button>
 <?= $this->endSection() ?>
 
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/pages/dean-college.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/pages/dean-college.css') ?>">
+<?= $this->endSection() ?>
+
 <?= $this->section('content') ?>
 
 <div class="ac-page-header">
     <div>
-        <h1 class="ac-page-header__title"><?= esc($college['name']) ?> (<?= esc($college['code']) ?>)</h1>
+        <span class="mc-eyebrow"><span class="material-symbols-outlined">account_balance</span> My College</span>
+        <h1 class="ac-page-header__title"><?= esc($college['name']) ?></h1>
         <p class="ac-page-header__sub">
             <?= esc($college['location'] ?: 'Location not set') ?><?= $college['established_year'] ? ' &middot; Established ' . esc($college['established_year']) : '' ?>
         </p>
     </div>
+    <span class="mc-code-pill"><?= esc($college['code']) ?></span>
 </div>
 
 <div class="ac-detail-grid">
@@ -48,14 +54,18 @@
 
     </div>
 
-    <div class="ac-panel">
+    <div class="ac-panel mc-dept-panel">
         <div class="ac-panel__head">
-            <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">hub</span>Departments</h3>
+            <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">hub</span>Departments <span class="mc-code-pill"><?= count($subDepartments) ?></span></h3>
             <button type="button" onclick="acOpenModal('modalAddDept')" class="ac-btn-outline">+ Add Department</button>
         </div>
         <div>
             <?php if (empty($subDepartments)): ?>
-                <div class="ac-empty-panel">No departments under your college yet.</div>
+                <div class="mc-dept-empty">
+                    <span class="material-symbols-outlined">domain_add</span>
+                    <strong>No departments yet</strong>
+                    <span>Add the first department to start organizing your college.</span>
+                </div>
             <?php else: ?>
                 <?php foreach ($subDepartments as $dept): ?>
                     <a href="<?= site_url('dean/college/departments/' . $dept['dept_id']) ?>" class="ac-program-row" style="text-decoration:none; cursor:pointer; <?= $dept['is_active'] ? '' : 'opacity:.6;' ?>">
@@ -73,7 +83,7 @@
                                 </p>
                             </div>
                         </div>
-                        <span class="material-symbols-outlined" style="color:var(--color-border-strong);">arrow_forward</span>
+                        <span class="material-symbols-outlined mc-program-row__arrow">arrow_forward</span>
                     </a>
                 <?php endforeach ?>
             <?php endif ?>

@@ -1,0 +1,60 @@
+/* Dean's My College workspace. Uses the shared admin-console tokens and components. */
+.mc-page-header { align-items: flex-end; margin-bottom: 24px; }
+.mc-page-header > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.mc-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: var(--color-primary); font-size: 10.5px; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+.mc-eyebrow .material-symbols-outlined { font-size: 16px; }
+.mc-count { display: flex; align-items: center; gap: 11px; padding: 9px 13px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text-secondary); font-size: 12px; }
+.mc-count strong { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-primary); font-size: 14px; }
+.mc-college-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 16px; }
+.mc-college-card { position: relative; display: flex; min-height: 228px; flex-direction: column; padding: 22px; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xs); color: inherit; text-decoration: none; transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.mc-college-card::before { position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 25%, white)); content: ""; }
+.mc-college-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--color-primary) 32%, var(--color-border)); box-shadow: 0 12px 28px -18px color-mix(in srgb, var(--color-primary) 45%, transparent), var(--shadow-sm); }
+.mc-college-card:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.mc-college-card__top, .mc-college-card__footer { display: flex; align-items: center; justify-content: space-between; }
+.mc-college-card__icon { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid color-mix(in srgb, var(--color-primary) 10%, transparent); border-radius: 14px; background: var(--color-primary-soft); color: var(--color-primary); }
+.mc-college-card__icon .material-symbols-outlined { font-size: 24px; }
+.mc-college-card__open { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--color-border); border-radius: 50%; color: var(--color-text-tertiary); transition: color 180ms ease, background 180ms ease, transform 180ms ease; }
+.mc-college-card:hover .mc-college-card__open { transform: translate(2px, -2px); border-color: var(--color-primary); background: var(--color-primary); color: var(--color-text-on-primary); }
+.mc-college-card__body { flex: 1; padding: 21px 0 20px; }
+.mc-college-card__code { color: var(--color-text-tertiary); font-size: 10.5px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.mc-college-card__body h3 { margin: 6px 0 0; color: var(--color-text-primary); font-size: 19px; font-weight: 700; letter-spacing: -.025em; line-height: 1.35; }
+.mc-college-card__footer { gap: 12px; padding-top: 15px; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 12px; }
+.mc-college-card__footer > span { display: inline-flex; align-items: center; gap: 6px; }
+.mc-college-card__footer .material-symbols-outlined { font-size: 16px; }
+.mc-college-card__link { color: var(--color-primary); font-weight: 700; white-space: nowrap; }
+.mc-college-card__link .material-symbols-outlined { transition: transform 180ms ease; }
+.mc-college-card:hover .mc-college-card__link .material-symbols-outlined { transform: translateX(3px); }
+.mc-empty { display: flex; align-items: center; gap: 20px; max-width: 760px; padding: 28px; }
+.mc-empty__icon { display: grid; place-items: center; width: 58px; height: 58px; flex: 0 0 auto; border-radius: 16px; background: var(--color-primary-soft); color: var(--color-primary); }
+.mc-empty__icon .material-symbols-outlined { font-size: 28px; }
+.mc-empty__copy h3 { margin: 7px 0 5px; color: var(--color-text-primary); font-size: 17px; letter-spacing: -.02em; }
+.mc-empty__copy p { max-width: 54ch; margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+
+/* Overview details */
+.mc-overview-header { margin-bottom: 20px; }
+.mc-overview-header .mc-eyebrow { margin-bottom: 3px; }
+.mc-code-pill { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .04em; }
+.mc-dept-panel .ac-panel__head { padding: 15px 20px; }
+.mc-dept-panel .ac-program-row { min-height: 78px; padding: 16px 20px; transition: background 160ms ease; }
+.mc-dept-panel .ac-program-row:hover { background: var(--color-primary-soft); }
+.mc-dept-panel .ac-program-row:focus-visible { position: relative; outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.mc-dept-panel .ac-program-icon { width: 42px; height: 42px; border-radius: 12px; background: var(--color-primary-soft); color: var(--color-primary); }
+.mc-dept-panel .ac-program-title { font-size: 13.5px; }
+.mc-dept-panel .ac-program-sub { margin-top: 4px; line-height: 1.5; }
+.mc-dept-panel .ac-program-row__arrow { color: var(--color-text-tertiary); transition: transform 160ms ease, color 160ms ease; }
+.mc-dept-panel .ac-program-row:hover .ac-program-row__arrow { transform: translateX(3px); color: var(--color-primary); }
+.mc-dept-empty { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 34px 20px; text-align: center; }
+.mc-dept-empty .material-symbols-outlined { color: var(--color-text-tertiary); font-size: 26px; }
+.mc-dept-empty strong { color: var(--color-text-primary); font-size: 13px; }
+.mc-dept-empty span:last-child { color: var(--color-text-secondary); font-size: 12px; }
+@media (max-width: 640px) {
+    .mc-page-header { align-items: flex-start; }
+    .mc-count { width: 100%; }
+    .mc-college-grid { grid-template-columns: 1fr; }
+    .mc-college-card { min-height: 205px; padding: 19px; }
+    .mc-empty { align-items: flex-start; padding: 22px; }
+    .mc-empty__icon { width: 48px; height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mc-college-card, .mc-college-card__open, .mc-college-card__link .material-symbols-outlined, .mc-dept-panel .ac-program-row__arrow { transition: none; }
+}
