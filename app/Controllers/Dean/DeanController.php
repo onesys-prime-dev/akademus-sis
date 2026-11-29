@@ -28,10 +28,31 @@ class DeanController extends BaseController
 
         $programs   = self::programsOfColleges($collegeIds);
         $gradeModel = new GradeModel();
+        $db         = db_connect();
+
+        $deptCount = $collegeIds === [] ? 0 : $db->table('departments')->whereIn('college_id', $collegeIds)->countAllResults();
+
+        $facultyCount = $collegeIds === [] ? 0 : $db->table('users u')
+            ->join('auth_groups_users g', 'g.user_id = u.id')
+            ->where('g.group', 'faculty')
+            ->whereIn('u.department_id', $collegeIds)
+            ->where('u.deleted_at', null)
+            ->countAllResults();
+
+        $studentCount = $collegeIds === [] ? 0 : $db->table('users u')
+            ->join('auth_groups_users g', 'g.user_id = u.id')
+            ->where('g.group', 'student')
+            ->whereIn('u.department_id', $collegeIds)
+            ->where('u.deleted_at', null)
+            ->countAllResults();
 
         return view('dean/dashboard', [
             'pageTitle'         => 'Dean Dashboard',
             'collegeName'       => count($collegeNames) === 1 ? $collegeNames[0] : (($collegeNames === []) ? null : implode(', ', $collegeNames)),
+            'collegeLinkId'     => count($collegeIds) === 1 ? $collegeIds[0] : null,
+            'deptCount'         => $deptCount,
+            'facultyCount'      => $facultyCount,
+            'studentCount'      => $studentCount,
             'awaitingNoteCount' => $programs === [] ? 0 : count($gradeModel->recommendedForDean($programs)),
             'notedCount'        => $programs === [] ? 0 : count($gradeModel->notedClasses($programs)),
         ] + DeanPortal::shell('dashboard'));

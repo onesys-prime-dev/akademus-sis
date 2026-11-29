@@ -121,6 +121,7 @@ class AuthGroups extends ShieldAuthGroups
         'users.delete'        => 'Can delete existing non-admin users',
         'students.view'       => 'Can look up any student record',
         'students.manage'     => "Can change a student's status, curriculum and enrollments (add, drop, prerequisite override)",
+        'college.manage'       => 'Can view their college\'s departments/faculty/students, assign/reassign department chairpersons, add departments, and edit college details (own college only)',
         'fees.view'            => 'Can view tuition rates and student fee assessments',
         'fees.manage'          => 'Can set tuition rates and record student payments',
         'grades.manage'        => 'Can submit, recommend, note, approve, or lock grades at any workflow stage',
@@ -152,6 +153,7 @@ class AuthGroups extends ShieldAuthGroups
             'admin.*',
             'users.*',
             'students.*',
+            'college.*',
             'fees.*',
             'grades.*',
             'calendar.*',
@@ -197,6 +199,7 @@ class AuthGroups extends ShieldAuthGroups
         'dean' => [
             'grades.manage',
             'grades.view',
+            'college.manage',
         ],
         'chairperson' => [
             'grades.manage',

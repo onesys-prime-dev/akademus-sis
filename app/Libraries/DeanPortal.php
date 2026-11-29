@@ -25,6 +25,10 @@ class DeanPortal
                         'title' => 'Dean Dashboard',
                         'text'  => "An overview of your college: classes awaiting your note, and enlistments awaiting your sign-off, across every department under you.",
                     ]],
+                    'college'         => ['label' => 'My College',     'icon' => 'account_balance', 'url' => 'dean/college', 'help' => [
+                        'title' => 'My College',
+                        'text'  => "Your college's departments, faculty, and student counts. Assign or reassign a department's chairperson, add a new department, or edit your college's details.",
+                    ]],
                     'grade-approvals' => ['label' => 'Grade Approvals', 'icon' => 'grade',     'url' => 'dean/grade-approvals', 'help' => [
                         'title' => 'Grade Approvals',
                         'text'  => "Classes recommended by their chairperson land here for your note, before moving on to the registrar for final approval and locking.",

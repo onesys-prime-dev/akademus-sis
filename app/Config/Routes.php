@@ -404,6 +404,18 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
     $routes->post('profile/photo', 'Dean\DeanController::uploadPhoto');
     $routes->post('profile/photo/remove', 'Dean\DeanController::removePhoto');
 
+    // "My College" — own-college oversight: departments, faculty/student
+    // counts, chairperson assignment, adding departments, editing college
+    // details. Scoped to this dean's authorized colleges only (see
+    // Dean\CollegeController's class docblock).
+    $routes->get('college', 'Dean\CollegeController::index');
+    $routes->get('college/(:num)', 'Dean\CollegeController::show/$1');
+    $routes->post('college/(:num)/update', 'Dean\CollegeController::update/$1');
+    $routes->post('college/(:num)/departments', 'Dean\CollegeController::storeSubDepartment/$1');
+    $routes->get('college/departments/(:num)', 'Dean\CollegeController::department/$1');
+    $routes->post('college/departments/(:num)/store-chair', 'Dean\CollegeController::storeChair/$1');
+    $routes->post('college/departments/(:num)/chair/(:num)/remove', 'Dean\CollegeController::removeChair/$1/$2');
+
     // grade approvals — second stage of the chain (chair_recommended ->
     // dean_noted), scoped to this dean's authorized colleges.
     $routes->get('grade-approvals', 'Dean\GradeApprovalController::index');

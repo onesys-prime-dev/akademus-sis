@@ -5,9 +5,15 @@
 <div class="ac-page-header">
     <div>
         <h2 class="ac-page-header__title">Dashboard</h2>
-        <p class="ac-page-header__sub"><?= esc($collegeName ?? 'Your college') ?> — grade approvals at a glance.</p>
+        <p class="ac-page-header__sub"><?= esc($collegeName ?? 'Your college') ?> — overview and grade approvals at a glance.</p>
     </div>
-    <a href="<?= site_url('dean/grade-approvals') ?>" class="ac-btn ac-btn-primary">Open Grade Approvals</a>
+    <div style="display:flex; gap:10px;">
+        <a href="<?= site_url($collegeLinkId !== null ? 'dean/college/' . $collegeLinkId : 'dean/college') ?>" class="ac-btn ac-btn-secondary">
+            <span class="material-symbols-outlined" style="font-size:18px;">account_balance</span>
+            <span>My College</span>
+        </a>
+        <a href="<?= site_url('dean/grade-approvals') ?>" class="ac-btn ac-btn-primary">Open Grade Approvals</a>
+    </div>
 </div>
 
 <?php if ($collegeName === null): ?>
@@ -21,6 +27,30 @@
 <?php else: ?>
 
 <div class="ac-bento">
+    <div class="ac-bento-card spring-hover">
+        <div class="ac-bento-card__top">
+            <div class="ac-bento-card__icon ac-bento-card__icon--tertiary"><span class="material-symbols-outlined icon-fill">hub</span></div>
+        </div>
+        <p class="ac-bento-card__label">Departments</p>
+        <h3 class="ac-bento-card__value"><?= esc($deptCount) ?></h3>
+    </div>
+
+    <div class="ac-bento-card spring-hover">
+        <div class="ac-bento-card__top">
+            <div class="ac-bento-card__icon ac-bento-card__icon--primary"><span class="material-symbols-outlined icon-fill">badge</span></div>
+        </div>
+        <p class="ac-bento-card__label">Faculty Members</p>
+        <h3 class="ac-bento-card__value"><?= esc($facultyCount) ?></h3>
+    </div>
+
+    <div class="ac-bento-card spring-hover">
+        <div class="ac-bento-card__top">
+            <div class="ac-bento-card__icon ac-bento-card__icon--warning"><span class="material-symbols-outlined icon-fill">groups</span></div>
+        </div>
+        <p class="ac-bento-card__label">Students</p>
+        <h3 class="ac-bento-card__value"><?= esc($studentCount) ?></h3>
+    </div>
+
     <div class="ac-bento-card spring-hover">
         <div class="ac-bento-card__top">
             <div class="ac-bento-card__icon ac-bento-card__icon--warning"><span class="material-symbols-outlined icon-fill">pending_actions</span></div>
