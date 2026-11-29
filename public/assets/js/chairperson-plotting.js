@@ -514,7 +514,10 @@ function blockIssues(b) {
     }
 
     if (!room) {
-        issues.push({ level: 'warn', title: 'Room no longer available', detail: b.room + ' was removed or deactivated. Choose another room for this class.' });
+        // b.room can be null (not merely an unmatched name) once the room
+        // itself is retired — `null + '...'` would otherwise coerce to the
+        // literal text "null" here.
+        issues.push({ level: 'warn', title: 'Room no longer available', detail: (b.room ? b.room + ' was' : 'Its room was') + ' removed or deactivated. Choose another room for this class.' });
     }
 
     if (subject && subject.is_lab && room && !room.is_laboratory) {
@@ -3760,7 +3763,10 @@ function renderPlacement() {
 
     const facts = mk('dl', 'facts');
     facts.appendChild(factRow('When', document.createTextNode(`${dayName(p.day)} · ${rowRange(p.startRow, p.endRow)}`)));
-    if (p.kind === 'faculty') facts.appendChild(factRow('Room', document.createTextNode(p.roomName)));
+    // createTextNode() stringifies its argument unconditionally — unlike mk(),
+    // it has no null guard, so a retired room (p.roomName === null) would
+    // otherwise render the literal word "null" here.
+    if (p.kind === 'faculty') facts.appendChild(factRow('Room', document.createTextNode(p.roomName || 'No room assigned')));
     box.appendChild(facts);
 
     p.warnings.forEach(text => {

@@ -1781,10 +1781,21 @@ class ChairpersonController extends BaseController
                 return $this->fail('Invalid block.');
             }
 
-            foreach (['code', 'time_label', 'room', 'start', 'end'] as $key) {
+            foreach (['code', 'time_label', 'start', 'end'] as $key) {
                 if (! isset($block[$key]) || ! is_string($block[$key])) {
                     return $this->fail("Missing block field: {$key}");
                 }
+            }
+
+            // Unlike the fields above, 'room' legitimately arrives as null —
+            // a block whose room was since deactivated/deleted (see the
+            // "retired room" grandfathering a few lines below, which this
+            // would otherwise make unreachable: every save of this section
+            // was rejected here before ever reaching that logic, so neither
+            // removing the block nor editing any OTHER block in the same
+            // save could ever go through either).
+            if (! array_key_exists('room', $block) || ($block['room'] !== null && ! is_string($block['room']))) {
+                return $this->fail('Missing block field: room');
             }
 
             if (! isset($block['day']) || ! is_int($block['day']) || $block['day'] < 0 || $block['day'] > 6) {
