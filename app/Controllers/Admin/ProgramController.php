@@ -169,22 +169,6 @@ class ProgramController extends BaseController
         return '/admin/programs';
     }
 
-    // public function delete($id)
-    // {
-    //     $program = $this->programModel->find($id);
-
-    //     if (! $program) {
-    //         throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
-    //     }
-    //     $this->programModel->update($id, [
-    //         'is_active' => 0
-    //     ]);
-
-    //     return redirect()
-    //         ->to('/admin/programs')
-    //         ->with('message', 'Programs deactivated successfully.');
-    // }
-
     public function toggleStatus($id)
     {
         $program = $this->programModel->find($id);

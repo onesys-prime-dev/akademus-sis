@@ -301,11 +301,15 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
 <!-- Stats card -->
 <div class="stats-card">
     <div class="spec-row">
-        <span class="lbl">Your specializations:</span>
+        <span class="lbl">Subjects you teach:</span>
         <div class="spec-chips">
+            <?php if (empty($specializations)): ?>
+            <span class="spec-chip">No subjects assigned yet</span>
+            <?php else: ?>
             <?php foreach ($specializations as $sp): ?>
             <span class="spec-chip"><?= esc($sp) ?></span>
             <?php endforeach ?>
+            <?php endif ?>
         </div>
     </div>
     <div class="load-meter">

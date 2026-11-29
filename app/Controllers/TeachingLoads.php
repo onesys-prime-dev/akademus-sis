@@ -55,15 +55,50 @@ class TeachingLoads extends BaseController
             ],
             'no_department' => $dept === null,
 
-            // Faculty specializations are not modeled yet — placeholder until
-            // the faculty management phase.
-            'specializations' => ['Programming', 'Database', 'Networking', 'Web-design'],
+            'specializations' => $this->subjectsTaught($userId),
 
             'max_units' => $this->maxUnits(),
             'state'     => $state,
         ];
 
         return view('teaching_loads/index', $data);
+    }
+
+    /**
+     * Distinct subjects this faculty has ever been assigned to teach, newest
+     * first — there's no separate "specialization" taxonomy modeled, so
+     * rather than show the same fixed, invented tag list for every faculty
+     * member, this derives real per-faculty tags from their own assignment
+     * history (faculty_assignments), falling back to subject_code alone if a
+     * subject record was since removed from the catalog.
+     *
+     * @return string[]
+     */
+    private function subjectsTaught(int $userId): array
+    {
+        $rows = (new FacultyAssignmentModel())
+            ->select('subject_code')
+            ->where('user_id', $userId)
+            ->orderBy('assignment_id', 'DESC')
+            ->findAll();
+
+        if ($rows === []) {
+            return [];
+        }
+
+        // array_unique (not GROUP BY) so "newest first" stays simple and
+        // correct — the row's own insertion order already is that.
+        $codes  = array_slice(array_unique(array_column($rows, 'subject_code')), 0, 8);
+        $byCode = [];
+
+        foreach ((new SubjectModel())->whereIn('subject_code', $codes)->findAll() as $subject) {
+            $byCode[$subject['subject_code']] = $subject['subject_name'];
+        }
+
+        return array_map(
+            static fn (string $code): string => $byCode[$code] ?? $code,
+            $codes
+        );
     }
 
     /**

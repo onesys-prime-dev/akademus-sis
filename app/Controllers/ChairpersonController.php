@@ -785,6 +785,10 @@ class ChairpersonController extends BaseController
             $raw   = service('settings')->get('Scheduling.assistantRules', 'dept:' . $subDeptId);
             $saved = is_string($raw) ? json_decode($raw, true) : null;
         } catch (\Throwable $e) {
+            log_message('error', 'assistantRules: failed to load saved rules for dept:{dept} — {message}', [
+                'dept'    => $subDeptId,
+                'message' => $e->getMessage(),
+            ]);
             $saved = null;
         }
 

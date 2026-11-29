@@ -74,8 +74,6 @@ $routes->group('admin', ['filter' => 'group:admin'], function ($routes) use ($st
     $routes->get('programs/edit/(:num)'   , 'Admin\ProgramController::edit/$1');
     $routes->post('programs/update/(:num)', 'Admin\ProgramController::update/$1');
 
-    // $routes->post('programs/delete/(:num)', 'Admin\ProgramController::delete/$1');
-
     $routes->post('programs/toggle-status/(:num)' , 'Admin\ProgramController::toggleStatus/$1');
 
     // transfer a program to a different department
