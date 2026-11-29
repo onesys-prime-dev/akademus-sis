@@ -58,3 +58,26 @@
 @media (prefers-reduced-motion: reduce) {
     .mc-college-card, .mc-college-card__open, .mc-college-card__link .material-symbols-outlined, .mc-dept-panel .ac-program-row__arrow { transition: none; }
 }
+
+/* Department page: chairperson spotlight — the one thing a dean most needs
+   to act on here, so it gets its own prominent card instead of a small
+   meta-line next to the title (easy to miss, especially for "no
+   chairperson" — a state that needs to grab attention, not blend in). */
+.mc-chair-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; padding: 18px 22px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.mc-chair-hero--empty { border-color: color-mix(in srgb, var(--color-warning) 35%, var(--color-border)); background: color-mix(in srgb, var(--color-warning) 6%, var(--color-surface)); }
+.mc-chair-hero__left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.mc-chair-hero__icon { display: grid; flex: 0 0 auto; place-items: center; width: 50px; height: 50px; border-radius: 15px; background: var(--color-primary-soft); color: var(--color-primary); }
+.mc-chair-hero--empty .mc-chair-hero__icon { background: color-mix(in srgb, var(--color-warning) 16%, white); color: var(--color-warning); }
+.mc-chair-hero__icon .material-symbols-outlined { font-size: 26px; }
+.mc-chair-hero__label { display: block; margin-bottom: 4px; color: var(--color-text-tertiary); font-size: 10.5px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.mc-chair-hero strong { display: block; color: var(--color-text-primary); font-size: 15px; }
+.mc-chair-hero p { max-width: 46ch; margin: 3px 0 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.5; }
+.mc-chair-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.mc-chair-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 7px 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-primary-soft); color: var(--color-text-primary); font-size: 13px; font-weight: 650; }
+.mc-chair-pill__remove { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-tertiary); cursor: pointer; }
+.mc-chair-pill__remove:hover { background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--color-danger); }
+.mc-chair-pill__remove .material-symbols-outlined { font-size: 15px; }
+@media (max-width: 640px) {
+    .mc-chair-hero { flex-direction: column; align-items: stretch; }
+    .mc-chair-hero__left { align-items: flex-start; }
+}

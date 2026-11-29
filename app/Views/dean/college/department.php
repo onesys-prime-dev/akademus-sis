@@ -2,42 +2,58 @@
 
 <?= $this->section('styles') ?>
 <link rel="stylesheet" href="<?= base_url('assets/css/pages/chair-assignment.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/pages/chair-assignment.css') ?>">
+<link rel="stylesheet" href="<?= base_url('assets/css/pages/dean-college.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/pages/dean-college.css') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 
 <div class="ac-breadcrumb">
+    <a href="<?= site_url('dean/college') ?>">My College</a>
+    <span class="material-symbols-outlined">chevron_right</span>
     <a href="<?= site_url('dean/college/' . $college['college_id']) ?>"><?= esc($college['name']) ?></a>
     <span class="material-symbols-outlined">chevron_right</span>
     <span class="current"><?= esc($department['name']) ?></span>
 </div>
 
-<div class="ac-detail-header">
+<div class="ac-page-header mc-page-header">
     <div>
-        <h1 class="ac-page-header__title"><?= esc($department['name']) ?> (<?= esc($department['code']) ?>)</h1>
-        <div class="ac-detail-header__meta">
-            <span class="material-symbols-outlined">person</span>
+        <span class="mc-eyebrow"><span class="material-symbols-outlined">domain</span> Department</span>
+        <h1 class="ac-page-header__title"><?= esc($department['name']) ?></h1>
+        <p class="ac-page-header__sub">
+            <span class="mc-code-pill"><?= esc($department['code']) ?></span>
+            <span class="ac-status-dot <?= $department['is_active'] ? 'ac-status-dot--active' : 'ac-status-dot--inactive' ?>" style="margin-left:8px;">
+                <?= $department['is_active'] ? 'Active' : 'Inactive' ?>
+            </span>
+        </p>
+    </div>
+</div>
+
+<!-- Chairperson spotlight — the one thing on this page a dean most needs to act on -->
+<div class="mc-chair-hero <?= $department['chairs'] ? '' : 'mc-chair-hero--empty' ?>">
+    <div class="mc-chair-hero__left">
+        <div class="mc-chair-hero__icon">
+            <span class="material-symbols-outlined"><?= $department['chairs'] ? 'supervisor_account' : 'person_off' ?></span>
+        </div>
+        <div>
+            <span class="mc-chair-hero__label">Department Chairperson</span>
             <?php if ($department['chairs']): ?>
-                <span><?= count($department['chairs']) > 1 ? 'Chairpersons:' : 'Chairperson:' ?></span>
-                <span class="ac-chair-list">
+                <div class="mc-chair-list">
                     <?php foreach ($department['chairs'] as $c): ?>
-                        <span class="ac-chair-chip">
+                        <span class="mc-chair-pill">
                             <?= esc($c['username']) ?><?= $c['is_primary'] ? '' : ' (shared)' ?>
                             <form method="post" action="<?= site_url('dean/college/departments/' . $department['dept_id'] . '/chair/' . $c['id'] . '/remove') ?>">
                                 <?= csrf_field() ?>
-                                <button type="submit" class="ac-chair-chip__remove" title="Remove <?= esc($c['username'], 'attr') ?> as chairperson" data-confirm="Remove <?= esc($c['username'], 'attr') ?> as chairperson of <?= esc($department['name'], 'attr') ?>?">
+                                <button type="submit" class="mc-chair-pill__remove" title="Remove <?= esc($c['username'], 'attr') ?> as chairperson" data-confirm="Remove <?= esc($c['username'], 'attr') ?> as chairperson of <?= esc($department['name'], 'attr') ?>?">
                                     <span class="material-symbols-outlined">close</span>
                                 </button>
                             </form>
                         </span>
                     <?php endforeach ?>
-                </span>
+                </div>
             <?php else: ?>
-                <span style="color:var(--color-warning); font-weight:700;">No chairperson assigned</span>
+                <strong>No chairperson assigned yet</strong>
+                <p>This department has no one leading it. Assign a faculty member, or invite someone new.</p>
             <?php endif ?>
-            <span class="ac-status-dot <?= $department['is_active'] ? 'ac-status-dot--active' : 'ac-status-dot--inactive' ?>" style="margin-left:12px;">
-                <?= $department['is_active'] ? 'Active' : 'Inactive' ?>
-            </span>
         </div>
     </div>
     <button type="button" id="chairAssignBtn" onclick="acOpenModal('modalChair')" class="ac-btn <?= $department['chair'] ? 'ac-btn-secondary' : 'ac-btn-primary' ?>">
@@ -80,13 +96,17 @@
     <div style="display:flex; flex-direction:column; gap:16px;">
 
         <!-- Faculty members (read-only — faculty hiring/removal stays with the chairperson) -->
-        <div class="ac-panel">
+        <div class="ac-panel mc-dept-panel">
             <div class="ac-panel__head">
-                <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">badge</span>Faculty Members</h3>
+                <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">badge</span>Faculty Members <span class="mc-code-pill"><?= count($facultyMembers) ?></span></h3>
             </div>
             <div>
                 <?php if (empty($facultyMembers)): ?>
-                    <div class="ac-empty-panel">No faculty members in this department yet.</div>
+                    <div class="mc-dept-empty">
+                        <span class="material-symbols-outlined">person_search</span>
+                        <strong>No faculty members yet</strong>
+                        <span>Faculty are added by the department's chairperson once one is assigned.</span>
+                    </div>
                 <?php else: ?>
                     <?php foreach ($facultyMembers as $fm): ?>
                         <?php
@@ -111,10 +131,10 @@
                                     <p class="ac-program-sub"><?= esc($fm['email']) ?></p>
                                     <p class="ac-program-sub" style="margin-top:3px;">
                                         <?php if ($primaryAff): ?>
-                                            <span style="color:var(--color-text-secondary);">Primary: <strong style="color:var(--color-text-primary);"><?= esc($primaryAff['name']) ?></strong></span>
+                                            <span style="color:var(--color-text-secondary);">Home department: <strong style="color:var(--color-text-primary);"><?= esc($primaryAff['name']) ?></strong></span>
                                         <?php endif ?>
                                         <?php if ($secondaryAff !== []): ?>
-                                            <span style="margin-left:8px; color:var(--color-text-secondary);">Also affiliated: <?= esc(implode(', ', array_column($secondaryAff, 'name'))) ?></span>
+                                            <span style="margin-left:8px; color:var(--color-text-secondary);">Also teaches: <?= esc(implode(', ', array_column($secondaryAff, 'name'))) ?></span>
                                         <?php endif ?>
                                     </p>
                                 </div>
@@ -136,13 +156,17 @@
         </div>
 
         <!-- Programs (read-only — curriculum/program ownership stays with Admin) -->
-        <div class="ac-panel">
+        <div class="ac-panel mc-dept-panel">
             <div class="ac-panel__head">
-                <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">local_library</span>Programs</h3>
+                <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">local_library</span>Programs <span class="mc-code-pill"><?= count($programs) ?></span></h3>
             </div>
             <div>
                 <?php if (empty($programs)): ?>
-                    <div class="ac-empty-panel">No programs linked to this department yet.</div>
+                    <div class="mc-dept-empty">
+                        <span class="material-symbols-outlined">menu_book</span>
+                        <strong>No programs yet</strong>
+                        <span>Programs are added to a department by an administrator.</span>
+                    </div>
                 <?php else: ?>
                     <?php foreach ($programs as $program): ?>
                         <div class="ac-program-row">
@@ -194,11 +218,11 @@ $initialChairMode = old('chair_mode') === 'new' ? 'new' : 'existing';
                 <div class="chair-mode" id="chairModeSwitch" role="group" aria-label="How to add the chairperson">
                     <button type="button" class="chair-mode__btn<?= $initialChairMode === 'existing' ? ' is-active' : '' ?>" data-chair-mode="existing" aria-pressed="<?= $initialChairMode === 'existing' ? 'true' : 'false' ?>">
                         <span class="material-symbols-outlined" aria-hidden="true">person_search</span>
-                        <span class="chair-mode__text"><strong>Existing account</strong><small>Promote someone already in your college</small></span>
+                        <span class="chair-mode__text"><strong>Promote someone</strong><small>A faculty member in your college</small></span>
                     </button>
                     <button type="button" class="chair-mode__btn<?= $initialChairMode === 'new' ? ' is-active' : '' ?>" data-chair-mode="new" aria-pressed="<?= $initialChairMode === 'new' ? 'true' : 'false' ?>">
                         <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
-                        <span class="chair-mode__text"><strong>New account</strong><small>Invite someone new</small></span>
+                        <span class="chair-mode__text"><strong>Invite someone new</strong><small>Create an account for them</small></span>
                     </button>
                 </div>
 
@@ -214,17 +238,17 @@ $initialChairMode = old('chair_mode') === 'new' ? 'new' : 'existing';
                         <div class="chair-picker__filters" role="group" aria-label="Filter candidates by role">
                             <button type="button" class="chair-filter" data-chair-filter="chairperson" aria-pressed="false">Chairpersons<span class="chair-filter__count" data-chair-count="chairperson">0</span></button>
                             <button type="button" class="chair-filter" data-chair-filter="faculty" aria-pressed="false">Faculty<span class="chair-filter__count" data-chair-count="faculty">0</span></button>
-                            <button type="button" class="chair-filter" data-chair-filter="all" aria-pressed="false">All staff<span class="chair-filter__count" data-chair-count="all">0</span></button>
+                            <button type="button" class="chair-filter" data-chair-filter="all" aria-pressed="false">Everyone<span class="chair-filter__count" data-chair-count="all">0</span></button>
                         </div>
                         <div class="chair-picker__list" id="chairUserList" role="listbox" aria-labelledby="chairPickerLabel"></div>
                         <div class="chair-picker__empty" id="chairUserEmpty" hidden>
                             <span class="material-symbols-outlined" aria-hidden="true">person_search</span>
                             <p id="chairUserEmptyText">No staff match your search.</p>
-                            <button type="button" class="chair-picker__empty-action" id="chairUserEmptyReset" hidden>Show all staff</button>
+                            <button type="button" class="chair-picker__empty-action" id="chairUserEmptyReset" hidden>Show everyone</button>
                         </div>
                         <p class="chair-picker__foot">
                             <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
-                            <span>Only faculty and chairpersons already in your college are listed.<?php if ($staffCandidates === []): ?> <button type="button" class="chair-link" data-chair-mode-switch="new">Create a new account instead</button>.<?php endif ?></span>
+                            <span>Only faculty and chairpersons already in your college are shown.<?php if ($staffCandidates === []): ?> <button type="button" class="chair-link" data-chair-mode-switch="new">Invite someone new instead</button>.<?php endif ?></span>
                         </p>
                     </div>
 
@@ -271,7 +295,7 @@ $initialChairMode = old('chair_mode') === 'new' ? 'new' : 'existing';
                         <span class="material-symbols-outlined" aria-hidden="true">mark_email_read</span>
                         <div>
                             <strong>They'll chair <?= esc($department['name']) ?>.</strong>
-                            <span>A temporary password is generated and shown to you once the account is saved.</span>
+                            <span>A temporary password is generated and shown to you once saved — share it with them so they can sign in.</span>
                         </div>
                     </div>
                 </div>
