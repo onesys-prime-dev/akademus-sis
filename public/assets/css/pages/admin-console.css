@@ -1640,6 +1640,11 @@ body.ac-scroll-locked .ac-content { overflow: hidden; }
 }
 
 .ac-activity-title { font-size: 13px; font-weight: 700; color: var(--color-text-primary); margin: 0; }
+/* The student-name link had no rule of its own, so it fell back to the
+   browser default (visited = purple, underlined) instead of the panel's
+   neutral text color. */
+.ac-activity-title a { color: inherit; text-decoration: none; }
+.ac-activity-title a:hover { color: var(--color-primary); text-decoration: underline; }
 .ac-activity-detail { font-size: 12.5px; color: var(--color-text-secondary); margin: 0; }
 .ac-activity-time { font-size: 12.5px; color: var(--color-text-tertiary); white-space: nowrap; }
 
