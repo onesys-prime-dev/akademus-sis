@@ -4,13 +4,17 @@
 .ac-dt__trigger { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 10px 42px 10px 14px; border: 1px solid #dce5f0; border-radius: 12px; background: #fff; color: #203349; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .ac-dt__trigger:hover, .ac-dt.is-open .ac-dt__trigger { border-color: #2563eb; }
 .ac-dt__trigger:focus-visible { outline: 0; border-color: #2563eb; box-shadow: 0 0 0 4px rgb(59 130 246 / 15%); }
-.ew-datefield-control > .ac-dt > .material-symbols-outlined { display: none; }
-/* enlistment-window.css draws its own calendar icon absolutely-positioned
-   at left:14px over this wrapper and expects the control to carry
-   padding-left:42px to clear it (see .ew-datefield-control input) — the
-   trigger's own icon is hidden above to avoid a duplicate, so it needs
-   that same left padding or its text sits directly under that icon. */
-.ew-datefield-control > .ac-dt > .ac-dt__trigger { padding-left: 42px; }
+/* Some wrappers (.ew-datefield-control, .ac-date-field) draw their own
+   calendar icon absolutely-positioned at left:14px over the control, and
+   size the control's own padding-left:42px to clear it — written for a
+   plain native <input>. Once that input is replaced by our trigger, its
+   own icon would stack on top of the wrapper's (both match the generic
+   ".material-symbols-outlined" descendant selector), and without that
+   same left padding its text sits directly under the icon. Matched
+   structurally — any current or future wrapper following this same
+   "bare icon span + .ac-dt sibling" convention gets it for free. */
+.material-symbols-outlined:has(~ .ac-dt) ~ .ac-dt > .ac-dt__trigger { padding-left: 42px; }
+.material-symbols-outlined:has(~ .ac-dt) ~ .ac-dt > .ac-dt__trigger > .ac-dt__icon { display: none; }
 .ac-dt__icon { color: #1d4ed8; font-size: 20px; }
 .ac-dt__text { overflow: hidden; color: #0f172a; font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .ac-dt:not(.has-value) .ac-dt__text { color: #94a3b8; font-weight: 500; }
