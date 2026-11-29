@@ -68,12 +68,19 @@
 
     function iconEl(name) {
         var el = document.createElement('span');
-        // Keep navigation arrows readable even if the optional icon font
-        // has not loaded yet (or a local font cache is stale).
-        var fallback = { chevron_left: '‹', chevron_right: '›', expand_more: '⌄' };
-        el.className = fallback[name] ? 'ac-dt__chevron' : 'material-symbols-outlined';
         el.setAttribute('aria-hidden', 'true');
-        el.textContent = fallback[name] || name;
+        // The nav arrows and the month/year dropdown caret are drawn as pure
+        // CSS triangles instead of a font glyph — readable even if the
+        // optional icon font hasn't loaded, and immune to how far a given
+        // font's own down-arrow character sits off its own baseline (a
+        // Unicode '⌄' rendered noticeably low and off-center here before).
+        var shapes = { chevron_left: 'left', chevron_right: 'right', expand_more: 'down' };
+        if (shapes[name]) {
+            el.className = 'ac-dt__chevron ac-dt__chevron--' + shapes[name];
+            return el;
+        }
+        el.className = 'material-symbols-outlined';
+        el.textContent = name;
         return el;
     }
 
@@ -534,10 +541,17 @@
             // presets row has nothing useful to offer it.
             if (!isDob) panel.appendChild(buildPresets());
 
+            // The time pane only ever shows on the day-grid view of a
+            // datetime-local field — months/years drill-down never has one
+            // either, same as a date-only field never does. Whenever it's
+            // absent, the body collapses to one column instead of leaving
+            // the time pane's column reserved and empty (a dead strip down
+            // the side of the panel otherwise).
+            var showTimePane = view === 'days' && !isDateOnly;
             var body = document.createElement('div');
-            body.className = 'ac-dt__body' + (isDateOnly ? ' ac-dt__body--date-only' : '');
+            body.className = 'ac-dt__body' + (showTimePane ? '' : ' ac-dt__body--single-col');
             body.appendChild(buildCalendarPane());
-            if (view === 'days' && !isDateOnly) body.appendChild(buildTimePane());
+            if (showTimePane) body.appendChild(buildTimePane());
             panel.appendChild(body);
 
             panel.appendChild(buildFooter());

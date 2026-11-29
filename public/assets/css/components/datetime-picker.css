@@ -34,7 +34,15 @@
 .ac-dt__nav { display: flex; gap: 5px; }
 .ac-dt__navbtn { width: 29px; height: 29px; color: #64748b; }
 .ac-dt__label .material-symbols-outlined, .ac-dt__navbtn .material-symbols-outlined { font-size: 17px; }
-.ac-dt__chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; color: #64748b; font-family: Arial, sans-serif; font-size: 20px; font-weight: 500; line-height: 1; }
+/* Drawn as pure CSS triangles (border trick), not a font glyph — a
+   Unicode down-arrow character sits at a different height within its own
+   em-box per font/platform, which made it look low and off-center next to
+   the label text; a triangle is centered by its own box, every time. */
+.ac-dt__chevron { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; }
+.ac-dt__chevron::before { content: ''; width: 0; height: 0; }
+.ac-dt__chevron--left::before { border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-right: 5px solid #64748b; }
+.ac-dt__chevron--right::before { border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid #64748b; }
+.ac-dt__chevron--down::before { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid #64748b; }
 .ac-dt__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; gap: 4px 2px; text-align: center; }
 .ac-dt__dow { padding: 3px 0; color: #94a3b8; font-size: 10px; font-weight: 700; }
 .ac-dt__pad { width: 32px; height: 32px; }
@@ -42,8 +50,12 @@
 .ac-dt__cell:hover { background: #f1f5f9; }
 .ac-dt__cell.is-selected { background: #1d4ed8; color: white; font-weight: 700; box-shadow: 0 2px 5px rgb(29 78 216 / 25%); }
 .ac-dt__cell.is-today:not(.is-selected) { border: 2px solid #2563eb; background: #eff6ff; color: #1d4ed8; font-weight: 700; }
-.ac-dt__grid--months, .ac-dt__grid--years { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 0; }
-.ac-dt__cell--month, .ac-dt__cell--year { width: auto; border-radius: 8px; }
+.ac-dt__grid--months, .ac-dt__grid--years { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 0; }
+/* Full-width chips, not bare centered text in an oversized grid track —
+   months/years have no natural "circle" shape like a day number does, so
+   without a filled background they read as sparse, floating labels. */
+.ac-dt__cell--month, .ac-dt__cell--year { width: auto; height: 44px; border-radius: 10px; background: #f8fafc; font-weight: 600; }
+.ac-dt__cell--month:hover, .ac-dt__cell--year:hover { background: #eef2f7; }
 .ac-dt__timepane { min-width: 0; padding-left: 16px; border-left: 1px solid #f1f5f9; }
 .ac-dt__time-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .ac-dt__time-caption { display: flex; align-items: center; gap: 5px; color: #64748b; font-size: 11px; font-weight: 700; }
@@ -90,4 +102,4 @@
    media query above so it still wins the cascade (equal specificity) at
    narrow viewports too. */
 .ac-dt__panel--date-only { width: min(336px, calc(100vw - 16px)); }
-.ac-dt__body--date-only { grid-template-columns: minmax(0, 1fr); }
+.ac-dt__body--single-col { grid-template-columns: minmax(0, 1fr); }
