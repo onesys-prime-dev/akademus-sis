@@ -4,6 +4,7 @@
 
 <?= $this->section('styles') ?>
 <link rel="stylesheet" href="<?= base_url('assets/css/pages/academic-calendar.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/pages/academic-calendar.css') ?>">
+<link rel="stylesheet" href="<?= base_url('assets/css/components/datetime-picker.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/components/datetime-picker.css') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -100,13 +101,14 @@ $ayModel = new \App\Models\AcademicYearModel();
 
             <form method="post" action="<?= site_url($basePath . '/academic-' . ($basePath === 'admin' ? 'years' : 'calendar') . '/' . $ay['ay_id'] . '/window') ?>">
                 <?= csrf_field() ?>
+                <?php $ayFieldId = static fn (string $field) => 'ay' . (int) $ay['ay_id'] . '_' . $field; ?>
                 <div class="ac-modal__body ay-edit-form">
-                    <label class="ay-edit-form__field">Grading opens<input type="datetime-local" name="grading_opens_at" value="<?= $ay['grading_opens_at'] ? esc(str_replace(' ', 'T', $ay['grading_opens_at'])) : '' ?>"></label>
-                    <label class="ay-edit-form__field">Grading closes<input type="datetime-local" name="grading_closes_at" value="<?= $ay['grading_closes_at'] ? esc(str_replace(' ', 'T', $ay['grading_closes_at'])) : '' ?>"></label>
-                    <label class="ay-edit-form__field">Registration opens<input type="datetime-local" name="registration_opens_at" value="<?= $ay['registration_opens_at'] ? esc(str_replace(' ', 'T', $ay['registration_opens_at'])) : '' ?>"></label>
-                    <label class="ay-edit-form__field">Registration closes<input type="datetime-local" name="registration_closes_at" value="<?= $ay['registration_closes_at'] ? esc(str_replace(' ', 'T', $ay['registration_closes_at'])) : '' ?>"></label>
-                    <label class="ay-edit-form__field">Enlistment opens<input type="datetime-local" name="enlistment_opens_at" value="<?= $ay['enlistment_opens_at'] ? esc(str_replace(' ', 'T', $ay['enlistment_opens_at'])) : '' ?>"></label>
-                    <label class="ay-edit-form__field">Enlistment closes<input type="datetime-local" name="enlistment_closes_at" value="<?= $ay['enlistment_closes_at'] ? esc(str_replace(' ', 'T', $ay['enlistment_closes_at'])) : '' ?>"></label>
+                    <label class="ay-edit-form__field" for="<?= $ayFieldId('grading_opens_at') ?>">Grading opens<input id="<?= $ayFieldId('grading_opens_at') ?>" type="datetime-local" name="grading_opens_at" value="<?= $ay['grading_opens_at'] ? esc(str_replace(' ', 'T', $ay['grading_opens_at'])) : '' ?>"></label>
+                    <label class="ay-edit-form__field" for="<?= $ayFieldId('grading_closes_at') ?>">Grading closes<input id="<?= $ayFieldId('grading_closes_at') ?>" type="datetime-local" name="grading_closes_at" value="<?= $ay['grading_closes_at'] ? esc(str_replace(' ', 'T', $ay['grading_closes_at'])) : '' ?>"></label>
+                    <label class="ay-edit-form__field" for="<?= $ayFieldId('registration_opens_at') ?>">Registration opens<input id="<?= $ayFieldId('registration_opens_at') ?>" type="datetime-local" name="registration_opens_at" value="<?= $ay['registration_opens_at'] ? esc(str_replace(' ', 'T', $ay['registration_opens_at'])) : '' ?>"></label>
+                    <label class="ay-edit-form__field" for="<?= $ayFieldId('registration_closes_at') ?>">Registration closes<input id="<?= $ayFieldId('registration_closes_at') ?>" type="datetime-local" name="registration_closes_at" value="<?= $ay['registration_closes_at'] ? esc(str_replace(' ', 'T', $ay['registration_closes_at'])) : '' ?>"></label>
+                    <label class="ay-edit-form__field" for="<?= $ayFieldId('enlistment_opens_at') ?>">Enlistment opens<input id="<?= $ayFieldId('enlistment_opens_at') ?>" type="datetime-local" name="enlistment_opens_at" value="<?= $ay['enlistment_opens_at'] ? esc(str_replace(' ', 'T', $ay['enlistment_opens_at'])) : '' ?>"></label>
+                    <label class="ay-edit-form__field" for="<?= $ayFieldId('enlistment_closes_at') ?>">Enlistment closes<input id="<?= $ayFieldId('enlistment_closes_at') ?>" type="datetime-local" name="enlistment_closes_at" value="<?= $ay['enlistment_closes_at'] ? esc(str_replace(' ', 'T', $ay['enlistment_closes_at'])) : '' ?>"></label>
                 </div>
                 <div class="ac-modal__actions">
                     <button type="button" class="ac-btn ac-btn-secondary" onclick="acCloseModal('modalEditWindows<?= (int) $ay['ay_id'] ?>')">Cancel</button>
@@ -142,17 +144,17 @@ $ayModel = new \App\Models\AcademicYearModel();
                     </select>
                 </div>
                 <div class="ac-field">
-                    <label>Start Date <span class="optional">(Optional)</span></label>
+                    <label for="ayStartDate">Start Date <span class="optional">(Optional)</span></label>
                     <div class="ac-date-field">
                         <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-                        <input type="date" name="start_date" value="<?= old('start_date') ?>">
+                        <input id="ayStartDate" type="date" name="start_date" value="<?= old('start_date') ?>">
                     </div>
                 </div>
                 <div class="ac-field">
-                    <label>End Date <span class="optional">(Optional)</span></label>
+                    <label for="ayEndDate">End Date <span class="optional">(Optional)</span></label>
                     <div class="ac-date-field">
                         <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-                        <input type="date" name="end_date" value="<?= old('end_date') ?>">
+                        <input id="ayEndDate" type="date" name="end_date" value="<?= old('end_date') ?>">
                     </div>
                 </div>
             </div>
@@ -167,6 +169,12 @@ $ayModel = new \App\Models\AcademicYearModel();
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<script src="<?= base_url('assets/js/datetime-picker.js') ?>?v=<?= filemtime(FCPATH . 'assets/js/datetime-picker.js') ?>"></script>
+<script>
+    document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach(function (el) {
+        if (window.enhanceDateTimeField) window.enhanceDateTimeField(el);
+    });
+</script>
 <?php if (session('errors')): ?>
 <script>document.getElementById('modalAddAy').classList.add('is-open');</script>
 <?php endif ?>

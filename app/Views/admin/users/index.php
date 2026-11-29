@@ -1,5 +1,9 @@
 <?= $this->extend('layouts/admin_console') ?>
 
+<?= $this->section('styles') ?>
+<link rel="stylesheet" href="<?= base_url('assets/css/components/datetime-picker.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/components/datetime-picker.css') ?>">
+<?= $this->endSection() ?>
+
 <?= $this->section('headerActions') ?>
 <button type="button" onclick="acOpenModal('modalCreateAccount')" class="ac-btn ac-btn-primary">
     <span class="material-symbols-outlined" style="font-size:18px;">add</span>
@@ -285,7 +289,7 @@
                             <label>Date of Birth</label>
                             <div class="ac-date-field">
                                 <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-                                <input type="date" name="date_of_birth">
+                                <input type="date" name="date_of_birth" data-picker-preset="dob">
                             </div>
                         </div>
                         <div class="ac-field">
@@ -427,7 +431,7 @@
                             <label>Date of Birth</label>
                             <div class="ac-date-field">
                                 <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-                                <input type="date" name="date_of_birth" id="acEditDob">
+                                <input type="date" name="date_of_birth" id="acEditDob" data-picker-preset="dob">
                             </div>
                         </div>
                         <div class="ac-field">
@@ -556,6 +560,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
+<script src="<?= base_url('assets/js/datetime-picker.js') ?>?v=<?= filemtime(FCPATH . 'assets/js/datetime-picker.js') ?>"></script>
 <script>
     var AC_USERS_BASE = '<?= site_url('admin/users') ?>';
     var AC_SUBDEPT_BASE = '<?= site_url('admin/departments') ?>';
@@ -742,7 +747,13 @@
             });
 
             var personal = user.personal || {};
-            document.getElementById('acEditDob').value = personal.date_of_birth || '';
+            var acEditDobEl = document.getElementById('acEditDob');
+            acEditDobEl.value = personal.date_of_birth || '';
+            // Setting .value is a property write, not an attribute mutation
+            // or a native 'change' event, so the custom picker's trigger
+            // text (which only listens for those) would otherwise keep
+            // showing the placeholder even though the real value updated.
+            acEditDobEl.dispatchEvent(new Event('change'));
             document.getElementById('acEditGender').value = personal.gender || '';
             document.getElementById('acEditHomeAddress').value = personal.home_address || '';
             document.getElementById('acEditCity').value = personal.city || '';
@@ -784,6 +795,9 @@
         <?php if ($cred): ?>
         acOpenModal('modalCredential');
         <?php endif ?>
+        document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach(function (el) {
+            if (window.enhanceDateTimeField) window.enhanceDateTimeField(el);
+        });
     });
 </script>
 <?php $modalFlash = session('modal'); ?>

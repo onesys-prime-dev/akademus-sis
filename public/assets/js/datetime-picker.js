@@ -1,14 +1,22 @@
 /**
- * Progressive enhancement for a native <input type="datetime-local">: swaps
- * the browser's own calendar+clock popup for a styled floating popover —
- * same Popover-API technique as custom-select.js's listbox, so it floats
- * over the page instead of the native control's tendency (at least on
- * Chrome/Windows) to push the rest of a card's content down when it opens.
+ * Progressive enhancement for a native <input type="datetime-local"> or
+ * <input type="date">: swaps the browser's own calendar(+clock) popup for a
+ * styled floating popover — same Popover-API technique as custom-select.js's
+ * listbox, so it floats over the page instead of the native control's
+ * tendency (at least on Chrome/Windows) to push the rest of a card's content
+ * down when it opens.
  *
  * Layout: a calendar pane (month/year drill-down like the native control)
- * next to a time pane (an editable "HH:MM" text field + an AM/PM segmented
- * pill + Hour/Minute quick-pick columns), with an explicit Clear / Today /
- * Confirm footer — nothing commits to the real input until Confirm.
+ * next to, for datetime-local fields only, a time pane (an editable "HH:MM"
+ * text field + an AM/PM segmented pill + Hour/Minute quick-pick columns),
+ * with an explicit Clear / Today / Confirm footer — nothing commits to the
+ * real input until Confirm. A plain type="date" field gets the calendar
+ * pane alone, no time pane, and emits "YYYY-MM-DD" values.
+ *
+ * A date-only field marked data-picker-preset="dob" additionally opens, when
+ * empty, to the month 18 years back instead of today's month, and drops the
+ * Quick Presets row and the footer's "Today" shortcut — a birthdate is never
+ * "today" or "+7 days", so those controls have nothing useful to do there.
  *
  * The original input is kept in the DOM (visually hidden) as the real value
  * holder — its name/value/required/disabled and any 'change' listener a
@@ -21,6 +29,7 @@
     var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+    var DOB_YEARS_BACK = 18;
     var autoIdCounter = 0;
 
     function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -28,16 +37,27 @@
     // datetime-local's own value format: "YYYY-MM-DDTHH:MM" (local wall-clock,
     // no timezone) — parsed by hand instead of `new Date(value)` since that
     // constructor treats a timezone-less string as UTC in some engines.
-    function parseValue(v) {
+    // date-only fields use the same wall-clock parsing, just without the
+    // time component ("YYYY-MM-DD").
+    function parseValue(v, dateOnly) {
+        if (dateOnly) {
+            var dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
+            return dm ? new Date(+dm[1], +dm[2] - 1, +dm[3]) : null;
+        }
         var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || '');
         return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
     }
 
-    function toInputValue(d) {
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    function toInputValue(d, dateOnly) {
+        var base = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        return dateOnly ? base : base + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     }
 
-    function formatDisplay(d) {
+    function formatDisplay(d, dateOnly) {
+        if (dateOnly) {
+            if (!d) return 'mm/dd/yyyy';
+            return (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear();
+        }
         if (!d) return 'mm/dd/yyyy --:-- --';
         var hours = d.getHours();
         var h12 = hours % 12 || 12;
@@ -60,6 +80,18 @@
     window.enhanceDateTimeField = function (input) {
         if (!input || input.dataset.dtEnhanced) return null;
         input.dataset.dtEnhanced = '1';
+
+        var isDateOnly = input.type === 'date';
+        var isDob = isDateOnly && input.dataset.pickerPreset === 'dob';
+        function pv(v) { return parseValue(v, isDateOnly); }
+        function tiv(d) { return toInputValue(d, isDateOnly); }
+        function fd(d) { return formatDisplay(d, isDateOnly); }
+        // Where the calendar opens when the field is empty — today, unless
+        // it's an empty DOB field, where "today" is never the right month.
+        function defaultViewDate() {
+            if (isDob) { var n = new Date(); return new Date(n.getFullYear() - DOB_YEARS_BACK, n.getMonth(), 1); }
+            return new Date();
+        }
 
         var wrap = document.createElement('div');
         wrap.className = 'ac-dt';
@@ -99,7 +131,7 @@
         document.querySelectorAll('label[for="' + input.id + '"]').forEach(function (l) { l.setAttribute('for', triggerId); });
 
         var panel = document.createElement('div');
-        panel.className = 'ac-dt__panel';
+        panel.className = 'ac-dt__panel' + (isDateOnly ? ' ac-dt__panel--date-only' : '');
         panel.tabIndex = -1;
         if ('showPopover' in panel) panel.setAttribute('popover', 'manual');
         wrap.appendChild(panel);
@@ -107,14 +139,14 @@
         var usePopover = panel.hasAttribute('popover');
 
         var view = 'days'; // 'days' | 'months' | 'years'
-        var viewDate = parseValue(input.value) || new Date();
+        var viewDate = pv(input.value) || defaultViewDate();
         // Nothing reaches the real input until Confirm — `pending` is the
         // in-progress value the whole panel (calendar + time pane) edits.
-        var pending = parseValue(input.value);
+        var pending = pv(input.value);
 
         function syncText() {
-            var d = parseValue(input.value);
-            text.textContent = formatDisplay(d);
+            var d = pv(input.value);
+            text.textContent = fd(d);
             wrap.classList.toggle('has-value', !!d);
         }
 
@@ -123,7 +155,7 @@
         }
 
         function commit(d) {
-            input.value = d ? toInputValue(d) : '';
+            input.value = d ? tiv(d) : '';
             input.dispatchEvent(new Event('input', { bubbles: true }));
             input.dispatchEvent(new Event('change', { bubbles: true }));
             syncText();
@@ -463,21 +495,23 @@
             clearBtn.appendChild(document.createTextNode('Clear'));
             clearBtn.addEventListener('click', function () { pending = null; commit(null); close(); });
 
-            var todayBtn = document.createElement('button');
-            todayBtn.type = 'button';
-            todayBtn.className = 'ac-dt__today-btn';
-            todayBtn.textContent = 'Today';
-            todayBtn.addEventListener('click', function () { jumpDays(0); });
-
             left.appendChild(clearBtn);
-            left.appendChild(todayBtn);
+
+            if (!isDob) {
+                var todayBtn = document.createElement('button');
+                todayBtn.type = 'button';
+                todayBtn.className = 'ac-dt__today-btn';
+                todayBtn.textContent = 'Today';
+                todayBtn.addEventListener('click', function () { jumpDays(0); });
+                left.appendChild(todayBtn);
+            }
 
             var right = document.createElement('div');
             right.className = 'ac-dt__footer-right';
 
             var summary = document.createElement('span');
             summary.className = 'ac-dt__summary';
-            summary.textContent = 'Selection: ' + formatDisplay(pending);
+            summary.textContent = 'Selection: ' + fd(pending);
 
             var confirmBtn = document.createElement('button');
             confirmBtn.type = 'button';
@@ -496,12 +530,14 @@
 
         function buildPanel() {
             panel.replaceChildren();
-            panel.appendChild(buildPresets());
+            // A DOB field is never "today" or "+7 days", so the quick-jump
+            // presets row has nothing useful to offer it.
+            if (!isDob) panel.appendChild(buildPresets());
 
             var body = document.createElement('div');
-            body.className = 'ac-dt__body';
+            body.className = 'ac-dt__body' + (isDateOnly ? ' ac-dt__body--date-only' : '');
             body.appendChild(buildCalendarPane());
-            if (view === 'days') body.appendChild(buildTimePane());
+            if (view === 'days' && !isDateOnly) body.appendChild(buildTimePane());
             panel.appendChild(body);
 
             panel.appendChild(buildFooter());
@@ -532,8 +568,8 @@
         function open() {
             if (trigger.disabled) return;
             view = 'days';
-            pending = parseValue(input.value);
-            viewDate = pending || new Date();
+            pending = pv(input.value);
+            viewDate = pending || defaultViewDate();
             buildPanel();
             wrap.classList.add('is-open');
             trigger.setAttribute('aria-expanded', 'true');

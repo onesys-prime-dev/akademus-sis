@@ -74,3 +74,10 @@
     .ac-dt__presets-label, .ac-dt__summary { display: none; }
     .ac-dt__footer { flex-wrap: wrap; }
 }
+
+/* Date-only mode (no time pane): a single calendar column, so the panel
+   doesn't need the datetime layout's full width. Placed after the mobile
+   media query above so it still wins the cascade (equal specificity) at
+   narrow viewports too. */
+.ac-dt__panel--date-only { width: min(336px, calc(100vw - 16px)); }
+.ac-dt__body--date-only { grid-template-columns: minmax(0, 1fr); }

@@ -2,6 +2,7 @@
 
 <?= $this->section('styles') ?>
 <link rel="stylesheet" href="<?= base_url('assets/css/pages/finance-reports.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/pages/finance-reports.css') ?>">
+<link rel="stylesheet" href="<?= base_url('assets/css/components/datetime-picker.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/components/datetime-picker.css') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -78,5 +79,12 @@
     </div>
 
 </div>
+
+<script src="<?= base_url('assets/js/datetime-picker.js') ?>?v=<?= filemtime(FCPATH . 'assets/js/datetime-picker.js') ?>"></script>
+<script>
+    document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach(function (el) {
+        if (window.enhanceDateTimeField) window.enhanceDateTimeField(el);
+    });
+</script>
 
 <?= $this->endSection() ?>
