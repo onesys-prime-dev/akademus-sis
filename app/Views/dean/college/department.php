@@ -95,7 +95,10 @@
 
     <div style="display:flex; flex-direction:column; gap:16px;">
 
-        <!-- Faculty members (read-only — faculty hiring/removal stays with the chairperson) -->
+        <!-- Faculty members — hiring and primary-department changes stay with the
+     chairperson/Admin; a dean may only add/remove the lighter secondary
+     "also teaches" access this page's own actions grant (see
+     Dean\CollegeController::addFacultyAccess()/removeFacultyAccess()). -->
         <div class="ac-panel mc-dept-panel">
             <div class="ac-panel__head">
                 <h3><span class="material-symbols-outlined" style="vertical-align:-5px; color:var(--color-primary); margin-right:6px;">badge</span>Faculty Members <span class="mc-code-pill"><?= count($facultyMembers) ?></span></h3>
@@ -154,6 +157,13 @@
                                 <span class="ac-status-dot <?= $fm['active'] ? 'ac-status-dot--active' : 'ac-status-dot--pending' ?>">
                                     <?= $fm['active'] ? 'Active' : 'Invited' ?>
                                 </span>
+                                <form method="post" action="<?= site_url('dean/college/departments/' . $department['dept_id'] . '/remove-faculty-access') ?>">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="user_id" value="<?= (int) $fm['id'] ?>">
+                                    <button type="submit" class="ac-icon-action ac-icon-action--danger" title="Remove faculty access" data-confirm="Remove <?= esc($fm['username'], 'attr') ?>'s faculty access to this department? A secondary affiliation is removed outright; their home department is never removed this way.">
+                                        <span class="material-symbols-outlined" style="font-size:16px;">person_remove</span>
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     <?php endforeach ?>

@@ -4331,17 +4331,87 @@ class ChairpersonController extends BaseController
             $user->addGroup('faculty');
         }
 
+        // addAffiliation() auto-promotes a user's FIRST-EVER affiliation to
+        // primary (a real faculty member must always have exactly one),
+        // which syncs users.sub_department_id/department_id to match —
+        // fields that also identify THIS chairperson's own home department
+        // and college. Snapshot and restore them so adding faculty access
+        // can never silently overwrite who they actually chair.
+        $users_t = db_connect()->table('users');
+        $before  = $users_t->select('sub_department_id, department_id')->where('id', $userId)->get()->getRowArray();
+
         $fd = new FacultyDepartmentModel();
 
         foreach ($subDeptIds as $subDeptId) {
             $fd->addAffiliation($userId, $subDeptId, false, $myId, 'chairperson');
         }
 
+        $users_t->where('id', $userId)->update([
+            'sub_department_id' => $before['sub_department_id'],
+            'department_id'     => $before['department_id'],
+        ]);
+
         $message = $userId === $myId
             ? 'You can now be assigned to teach subjects in your department.'
             : "{$user->username} can now be assigned to teach subjects in your department.";
 
         return redirect()->to('/chairperson/profile')->with('message', $message);
+    }
+
+    /**
+     * Removes a faculty affiliation addFacultyAccess() granted (self or a
+     * co-chairperson), across every department this chairperson is
+     * authorized for. For the account's OWN affiliation this fully
+     * retracts faculty status even if it's their only/primary one; for
+     * someone else's, only a secondary affiliation may be removed this way
+     * — see Dean\CollegeController::removeFacultyAccess()'s identical
+     * reasoning.
+     */
+    public function removeFacultyAccess()
+    {
+        $subDeptIds = $this->authorizedSubDeptIds();
+
+        if ($subDeptIds === []) {
+            return redirect()->back()->with('errors', ['You are not assigned to a department yet.']);
+        }
+
+        $myId   = (int) auth()->id();
+        $userId = (int) ($this->request->getPost('user_id') ?: $myId);
+
+        $fd          = new FacultyDepartmentModel();
+        $affiliated  = $fd->departmentsForFaculty($userId);
+        $removedAny  = false;
+        $hadPrimary  = false;
+
+        foreach ($affiliated as $aff) {
+            if (! in_array($aff['sub_dept_id'], $subDeptIds, true)) {
+                continue;
+            }
+
+            if ($userId === $myId && $aff['is_primary'] && count($affiliated) <= 1) {
+                $fd->where('user_id', $userId)->where('department_id', $aff['sub_dept_id'])->where('status', 'active')->delete();
+                $hadPrimary = true;
+            } else {
+                $fd->removeAffiliation($userId, $aff['sub_dept_id'], $myId, 'chairperson');
+            }
+
+            $removedAny = true;
+        }
+
+        if (! $removedAny) {
+            return redirect()->back()->with('errors', ['That faculty affiliation was not found.']);
+        }
+
+        if ($hadPrimary) {
+            $users = auth()->getProvider();
+            $user  = $users->findById($userId);
+
+            if ($user !== null && $user->inGroup('faculty')) {
+                $user->removeGroup('faculty');
+            }
+        }
+
+        return redirect()->to('/chairperson/profile')->with('message', 'Faculty access removed.');
     }
 
     /**

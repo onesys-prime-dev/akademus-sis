@@ -250,13 +250,93 @@ class CollegeController extends BaseController
             $user->addGroup('faculty');
         }
 
-        (new FacultyDepartmentModel())->addAffiliation($userId, (int) $deptId, false, $myId, 'dean');
+        $this->addAffiliationPreservingIdentity($userId, (int) $deptId, 'dean');
 
         $message = $userId === $myId
             ? "You can now be assigned to teach subjects in {$department['name']}."
             : "{$user->username} can now be assigned to teach subjects in {$department['name']}.";
 
         return redirect()->to("/dean/college/departments/{$deptId}")->with('message', $message);
+    }
+
+    /**
+     * Removes a faculty affiliation this feature (or its Chairperson
+     * counterpart) granted. For the account's OWN affiliation, this fully
+     * retracts faculty status even if it's their only/primary one — "stop
+     * being faculty entirely" is a reasonable self-service action. For
+     * someone ELSE's, only a secondary affiliation may be removed this way
+     * (FacultyDepartmentModel::removeAffiliation() itself refuses to drop
+     * a primary) — pulling a real faculty member's home department out
+     * from under them stays Admin's call, via Admin\DepartmentController.
+     */
+    public function removeFacultyAccess($deptId)
+    {
+        $this->requireDepartment((int) $deptId);
+
+        $myId   = (int) auth()->id();
+        $userId = (int) ($this->request->getPost('user_id') ?: $myId);
+
+        $fd  = new FacultyDepartmentModel();
+        $all = $fd->departmentsForFaculty($userId);
+        $row = null;
+
+        foreach ($all as $aff) {
+            if ($aff['sub_dept_id'] === (int) $deptId) {
+                $row = $aff;
+                break;
+            }
+        }
+
+        if ($row === null) {
+            return redirect()->back()->with('errors', ['That faculty affiliation was not found.']);
+        }
+
+        if ($userId === $myId && $row['is_primary'] && count($all) <= 1) {
+            // No other affiliation to fall back to — this is their only
+            // one, so remove it outright rather than through
+            // removeAffiliation()'s "set a different primary first" guard
+            // (which exists for a real faculty member who must always keep
+            // exactly one; it doesn't apply to fully opting out).
+            $fd->where('user_id', $userId)->where('department_id', $deptId)->where('status', 'active')->delete();
+
+            $users = auth()->getProvider();
+            $user  = $users->findById($userId);
+
+            if ($user !== null && $user->inGroup('faculty')) {
+                $user->removeGroup('faculty');
+            }
+        } else {
+            $result = $fd->removeAffiliation($userId, (int) $deptId, $myId, 'dean');
+
+            if (! $result['ok']) {
+                return redirect()->back()->with('errors', [$result['error']]);
+            }
+        }
+
+        return redirect()->to("/dean/college/departments/{$deptId}")->with('message', 'Faculty access removed.');
+    }
+
+    /**
+     * addAffiliation() auto-promotes a user's FIRST-EVER faculty
+     * affiliation to primary (a real faculty member must always have
+     * exactly one), which syncs users.sub_department_id/department_id to
+     * match. Those two columns are overloaded — they're also how a
+     * chairperson's home department and a dean's own college are
+     * identified — so for a dean/chairperson adding themselves (or each
+     * other) as faculty, that sync would silently overwrite their own
+     * leadership identity. Snapshot and restore it around the call.
+     */
+    private function addAffiliationPreservingIdentity(int $userId, int $deptId, string $actorRole): void
+    {
+        $users  = db_connect()->table('users');
+        $before = $users->select('sub_department_id, department_id')->where('id', $userId)->get()->getRowArray();
+
+        (new FacultyDepartmentModel())->addAffiliation($userId, $deptId, false, (int) auth()->id(), $actorRole);
+
+        $users->where('id', $userId)->update([
+            'sub_department_id' => $before['sub_department_id'],
+            'department_id'     => $before['department_id'],
+        ]);
     }
 
     public function storeChair($id)

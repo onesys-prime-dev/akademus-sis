@@ -96,7 +96,13 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
         <div class="panel-sub">Being marked as faculty lets you appear in the instructor list when plotting classes for your department.</div>
 
         <?php if ($alreadyFaculty): ?>
-            <div class="flash success">You're already set up to teach in your department.</div>
+            <div class="field-row" style="align-items:center;">
+                <div class="flash success" style="flex:1; margin:0;">You're already set up to teach in your department.</div>
+                <form method="post" action="<?= site_url('chairperson/profile/remove-faculty-access') ?>">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="btn btn-secondary" data-confirm="Remove yourself as faculty? You'll no longer be assignable as an instructor until you add yourself back.">Remove myself</button>
+                </form>
+            </div>
         <?php else: ?>
             <form method="post" action="<?= site_url('chairperson/profile/add-faculty-access') ?>">
                 <?= csrf_field() ?>
@@ -111,6 +117,11 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
                     <span style="flex:1;"><?= esc($c['username']) ?></span>
                     <?php if ($c['already_faculty']): ?>
                         <span class="hint">Already set up to teach</span>
+                        <form method="post" action="<?= site_url('chairperson/profile/remove-faculty-access') ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="user_id" value="<?= (int) $c['id'] ?>">
+                            <button type="submit" class="btn btn-secondary" data-confirm="Remove <?= esc($c['username'], 'attr') ?> as faculty of your department?">Remove</button>
+                        </form>
                     <?php else: ?>
                         <form method="post" action="<?= site_url('chairperson/profile/add-faculty-access') ?>">
                             <?= csrf_field() ?>
