@@ -5,6 +5,12 @@
 .ac-dt__trigger:hover, .ac-dt.is-open .ac-dt__trigger { border-color: #2563eb; }
 .ac-dt__trigger:focus-visible { outline: 0; border-color: #2563eb; box-shadow: 0 0 0 4px rgb(59 130 246 / 15%); }
 .ew-datefield-control > .ac-dt > .material-symbols-outlined { display: none; }
+/* enlistment-window.css draws its own calendar icon absolutely-positioned
+   at left:14px over this wrapper and expects the control to carry
+   padding-left:42px to clear it (see .ew-datefield-control input) — the
+   trigger's own icon is hidden above to avoid a duplicate, so it needs
+   that same left padding or its text sits directly under that icon. */
+.ew-datefield-control > .ac-dt > .ac-dt__trigger { padding-left: 42px; }
 .ac-dt__icon { color: #1d4ed8; font-size: 20px; }
 .ac-dt__text { overflow: hidden; color: #0f172a; font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .ac-dt:not(.has-value) .ac-dt__text { color: #94a3b8; font-weight: 500; }
