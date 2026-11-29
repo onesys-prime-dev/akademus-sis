@@ -237,7 +237,11 @@ class ScheduleSuggester
                 continue;
             }
 
-            $sameSlot = $best['day'] === $b['day'] && $best['start'] === $b['start'] && $best['room'] === $b['room'];
+            // A retired room is stored as null — two null rooms are not
+            // "the same room" (see SchedulingConflictService's identical
+            // guard), so this must not treat them as an unchanged slot.
+            $sameSlot = $best['day'] === $b['day'] && $best['start'] === $b['start']
+                && $best['room'] !== null && $best['room'] === $b['room'];
 
             if ($sameSlot) {
                 continue;

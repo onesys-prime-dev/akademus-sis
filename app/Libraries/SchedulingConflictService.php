@@ -228,7 +228,11 @@ class SchedulingConflictService
                     continue;
                 }
 
-                if ($block['room'] === $other['room']) {
+                // A retired room is stored/compared as null — two unrelated
+                // classes that both merely lack a room are not "the same
+                // room", so a bare === would otherwise flag every pair of
+                // roomless classes as conflicting with each other.
+                if ($block['room'] !== null && $block['room'] === $other['room']) {
                     $conflicts[] = ['schedule_id' => (int) $other['schedule_id'], 'type' => 'room', 'detail' => "{$other['room']} is used by {$other['subject_code']} at {$other['time_label']}."];
                 } elseif (($block['prof'] ?? null) !== null && $block['prof'] !== '' && $block['prof'] === $other['prof']) {
                     $conflicts[] = ['schedule_id' => (int) $other['schedule_id'], 'type' => 'faculty', 'detail' => "{$other['prof']} teaches {$other['subject_code']} at {$other['time_label']}."];

@@ -2119,10 +2119,18 @@ class ChairpersonController extends BaseController
                         continue;
                     }
 
+                    // A retired room is stored/compared as null (see sync()'s
+                    // "Missing block field: room" fix) — two unrelated classes
+                    // that both merely lack a room are not "the same room",
+                    // so a bare === would otherwise wrongly treat every pair
+                    // of roomless classes as either a deliberate merge or a
+                    // room conflict with each other.
+                    $sameRoom = $block['room'] !== null && $block['room'] === $other['room'];
+
                     $isSharedClass = $block['code'] === $other['code']
                         && $block['start'] === $other['start']
                         && $block['end'] === $other['end']
-                        && $block['room'] === $other['room']
+                        && $sameRoom
                         && $block['prof'] === $other['prof'];
 
                     if ($isSharedClass) {
@@ -2131,7 +2139,7 @@ class ChairpersonController extends BaseController
                         continue;
                     }
 
-                    if ($block['room'] === $other['room']) {
+                    if ($sameRoom) {
                         return $this->fail("Room conflict: {$other['room']} is used by {$other['code']} ({$other['section']}) at {$other['time_label']}.");
                     }
 

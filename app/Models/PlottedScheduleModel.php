@@ -459,10 +459,22 @@ class PlottedScheduleModel extends Model
     private function validateBlockShapes(array $blocks): ?string
     {
         foreach ($blocks as $block) {
-            foreach (['day', 'start', 'end', 'time_label', 'room'] as $key) {
+            foreach (['day', 'start', 'end', 'time_label'] as $key) {
                 if (! isset($block[$key])) {
                     return "Missing block field: {$key}";
                 }
+            }
+
+            // 'room' is excluded above: it legitimately arrives as null for
+            // a block whose room was since deactivated/deleted (isset()
+            // treats null the same as absent, which would otherwise reject
+            // this block outright) — mirrors ChairpersonController::sync()'s
+            // identical "retired room" allowance for the legacy per-section
+            // save path. Reachable from ChairpersonController::sync()'s own
+            // merged-block collection (line ~1818) now that its outer
+            // required-field check allows a null room through too.
+            if (! array_key_exists('room', $block)) {
+                return 'Missing block field: room';
             }
 
             if (! is_int($block['day']) || $block['day'] < 0 || $block['day'] > 6) {
