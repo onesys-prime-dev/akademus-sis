@@ -50,7 +50,7 @@ $tuitionRateRoutes = static function ($routes): void {
     $manage = ['filter' => 'permission:fees.manage'];
 
     $routes->get('tuition-rates'                       , 'Admin\TuitionController::index', $view);
-    $routes->get('tuition-rates/edit/(:num)/(:any)'     , 'Admin\TuitionController::edit/$1/$2', $view);
+    $routes->get('tuition-rates/edit/(:num)'            , 'Admin\TuitionController::edit/$1', $view);
     $routes->post('tuition-rates/store'                 , 'Admin\TuitionController::store', $manage);
 
     $routes->get('fee-types'          , 'Admin\FeeTypeController::index', $view);

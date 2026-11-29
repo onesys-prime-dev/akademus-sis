@@ -81,8 +81,16 @@ class TuitionController extends BaseController
      * whether or not a tuition_rates row already exists — a brand-new
      * program+year combo just shows every field blank/zero.
      */
-    public function edit(int $programId, string $academicYear)
+    public function edit(int $programId)
     {
+        // academic_year is free text (it embeds a '·' separator — see
+        // AcademicYearModel::format()), so it travels as a query param
+        // rather than a route path segment: CodeIgniter validates path
+        // segments against permittedURIChars *after* percent-decoding them,
+        // so a urlencode()'d '·' still 400s there, but query strings aren't
+        // subject to that check.
+        $academicYear = (string) $this->request->getGet('academic_year');
+
         $program = (new ProgramModel())->find($programId);
 
         if ($program === null) {
@@ -176,7 +184,7 @@ class TuitionController extends BaseController
             }
         }
 
-        return redirect()->to($this->baseUrl() . '/edit/' . $programId . '/' . urlencode($academicYear))
+        return redirect()->to($this->baseUrl() . '/edit/' . $programId . '?academic_year=' . urlencode($academicYear))
             ->with('message', 'Rate sheet saved.');
     }
 }

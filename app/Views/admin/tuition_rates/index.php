@@ -19,7 +19,7 @@
 <div class="ac-table-card" style="margin-bottom:20px;">
     <div style="padding:20px 24px;">
         <h4 style="margin:0 0 12px; font-size:14px;">Open or Create a Rate Sheet</h4>
-        <form method="get" action="" onsubmit="event.preventDefault(); if(this.program_id.value && this.academic_year.value) window.location = '<?= site_url($basePath . '/tuition-rates/edit') ?>/' + this.program_id.value + '/' + encodeURIComponent(this.academic_year.value);" style="display:grid; grid-template-columns:2fr 1fr auto; gap:10px; align-items:end;">
+        <form method="get" action="" onsubmit="event.preventDefault(); if(this.program_id.value && this.academic_year.value) window.location = '<?= site_url($basePath . '/tuition-rates/edit') ?>/' + this.program_id.value + '?academic_year=' + encodeURIComponent(this.academic_year.value);" style="display:grid; grid-template-columns:2fr 1fr auto; gap:10px; align-items:end;">
             <div class="ac-field" style="margin:0;">
                 <label>Program</label>
                 <select name="program_id" class="ac-input" required>
@@ -69,7 +69,7 @@
                         <td><?= number_format((float) $rate['per_unit_rate'], 2) ?></td>
                         <td><?= (int) $rate['installment_count'] ?></td>
                         <td class="ac-actions-cell">
-                            <a href="<?= site_url($basePath . '/tuition-rates/edit/' . $rate['program_id'] . '/' . urlencode($rate['academic_year'])) ?>" class="ac-btn-outline">Edit</a>
+                            <a href="<?= site_url($basePath . '/tuition-rates/edit/' . $rate['program_id']) . '?academic_year=' . urlencode($rate['academic_year']) ?>" class="ac-btn-outline">Edit</a>
                         </td>
                     </tr>
                 <?php endforeach ?>
