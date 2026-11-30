@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Models\AssessmentItemModel;
 use App\Models\AcademicYearModel;
 use App\Libraries\StudentDashboardSchedule;
+use App\Libraries\StudentProgressService;
 use App\Models\OfficialReceiptModel;
 use App\Models\PaymentProofModel;
 use App\Models\PaymentScheduleModel;
@@ -145,6 +146,27 @@ class StudentController extends BaseController
         ]);
 
         return redirect()->to('/student/profile')->with('message', 'Profile photo removed.');
+    }
+
+    /**
+     * Read-only curriculum checklist: required subjects grouped by year
+     * level/semester against the student's own locked grades, current
+     * enrollments, and a units-weighted GWA — see StudentProgressService::
+     * checklistFor() for how each subject's status and the GWA are derived.
+     */
+    public function curriculum(): string
+    {
+        $account = auth()->user();
+        $student = (new StudentModel())->where('user_id', (int) auth()->id())->first();
+
+        $checklist = $student !== null ? (new StudentProgressService())->checklistFor((int) $student['student_id']) : null;
+
+        return view('student/curriculum', [
+            'pageTitle'  => 'Curriculum Checklist',
+            'activePage' => 'curriculum',
+            'account'    => $account,
+            'checklist'  => $checklist,
+        ]);
     }
 
     public function tuition(): string

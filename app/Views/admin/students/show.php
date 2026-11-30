@@ -208,6 +208,9 @@
                     <label style="display:flex; align-items:center; gap:6px; margin-top:4px; font-size:12px; text-transform:none;">
                         <input type="checkbox" name="override_capacity" value="1"> Override full section/class capacity
                     </label>
+                    <label style="display:flex; align-items:center; gap:6px; margin-top:4px; font-size:12px; text-transform:none;">
+                        <input type="checkbox" name="override_corequisites" value="1"> Override unmet corequisites
+                    </label>
                 </div>
                 <button type="submit" class="ac-btn ac-btn-primary">Enroll</button>
             </form>

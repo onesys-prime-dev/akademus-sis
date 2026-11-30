@@ -31,6 +31,10 @@ return [
             'title' => 'My Grades',
             'text'  => "Your official grades, term by term — enrolled subjects show up right away; the final grade appears once it's locked by the registrar.",
         ]],
+        'curriculum' => ['label' => 'Curriculum Checklist', 'icon' => 'checklist', 'url' => 'student/curriculum', 'help' => [
+            'title' => 'Curriculum Checklist',
+            'text'  => "Your whole curriculum, year by year, checked off against your locked grades: passed, failed, enrolled now, or still remaining — plus your computed GWA.",
+        ]],
         'enlistment' => ['label' => 'Enlistment', 'icon' => 'playlist_add_check', 'url' => 'student/enlistment', 'help' => [
             'title' => 'Enlistment',
             'text'  => "Select your subjects for next term and submit them for approval. Only available while your department's enlistment window is open; otherwise you'll enroll directly once sections open.",

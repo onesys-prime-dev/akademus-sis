@@ -413,6 +413,7 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
     // details. Scoped to this dean's authorized colleges only (see
     // Dean\CollegeController's class docblock).
     $routes->get('college', 'Dean\CollegeController::index');
+    $routes->get('college/schedule-overview', 'Dean\CollegeController::scheduleOverview');
     $routes->get('college/(:num)', 'Dean\CollegeController::show/$1');
     $routes->post('college/(:num)/update', 'Dean\CollegeController::update/$1');
     $routes->post('college/(:num)/departments', 'Dean\CollegeController::storeSubDepartment/$1');
@@ -504,6 +505,7 @@ $routes->group('student', ['filter' => 'group:student'], function ($routes) {
     $routes->post('enlistment/remove-item', 'StudentEnlistment::removeItem');
     $routes->post('enlistment/submit', 'StudentEnlistment::submit');
     $routes->post('enlistment/send-reminder', 'StudentEnlistment::sendReminder');
+    $routes->post('enlistment/request-exception', 'StudentEnlistment::requestException');
     $routes->get('enlistment/print-form', 'StudentEnlistment::printForm');
     $routes->get('documents', 'StudentDocuments::index');
     $routes->post('documents/request-cor', 'StudentDocuments::requestCor');
@@ -511,6 +513,7 @@ $routes->group('student', ['filter' => 'group:student'], function ($routes) {
     $routes->get('documents/download/(:num)', 'StudentDocuments::download/$1');
     $routes->get('documents/view/(:num)', 'StudentDocuments::view/$1');
     $routes->get('grades', 'StudentGrades::index');
+    $routes->get('curriculum', 'StudentController::curriculum');
     $routes->get('clearance', 'StudentClearance::index');
     $routes->get('tuition', 'StudentController::tuition');
     $routes->post('tuition/proof/upload', 'StudentController::uploadProof');
@@ -639,6 +642,11 @@ $routes->group('chairperson', ['filter' => 'group:chairperson'], function ($rout
     $routes->get('enlistment-approvals/(:num)/detail', 'Chairperson\EnlistmentApprovalController::detail/$1');
     $routes->post('enlistment-approvals/recommend', 'Chairperson\EnlistmentApprovalController::recommend');
     $routes->post('enlistment-approvals/return'   , 'Chairperson\EnlistmentApprovalController::returnToStudent');
+
+    // student-initiated overload/prerequisite exception request queue
+    $routes->get('exception-requests'        , 'Chairperson\ExceptionRequestController::index');
+    $routes->post('exception-requests/approve', 'Chairperson\ExceptionRequestController::approve');
+    $routes->post('exception-requests/deny'   , 'Chairperson\ExceptionRequestController::deny');
 });
 
 $routes->get('/dashboard', 'DashboardController::index', ['filter' => 'session']);

@@ -233,6 +233,82 @@ $STATUS_LABELS = [
                 <?php endif ?>
             </div>
 
+            <?php if ($blockedSubjects !== [] || $exceptionRequests !== [] || (int) $unitsUsed >= (int) $cap): ?>
+            <!-- Overload / Prerequisite Exception Requests -->
+            <div class="ac-card" style="margin-bottom:16px;">
+                <div class="en-section-head">
+                    <div class="ac-dept-name">Overload &amp; Prerequisite Exceptions</div>
+                </div>
+                <p class="en-units-note">Blocked by the unit cap or a missing prerequisite? Submit a request below — your chairperson will review it.</p>
+
+                <?php if ($exceptionRequests !== []): ?>
+                    <div class="en-table-scroll" style="margin-bottom:14px;">
+                    <table class="ac-table en-mini-table">
+                        <thead><tr><th>Type</th><th>Subject</th><th>Reason</th><th>Status</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($exceptionRequests as $req): ?>
+                            <?php
+                                $statusClass = ['pending' => 'ac-pill--warning', 'approved' => 'ac-pill--success', 'denied' => 'en-slots--full'][$req['status']] ?? 'ac-pill--neutral';
+                            ?>
+                            <tr>
+                                <td data-label="Type"><?= $req['type'] === 'overload' ? 'Overload' : 'Prerequisite' ?></td>
+                                <td data-label="Subject"><?= esc($req['subject_code'] ?? '—') ?></td>
+                                <td data-label="Reason"><?= esc($req['reason']) ?></td>
+                                <td data-label="Status"><span class="ac-pill <?= esc($statusClass) ?>"><?= esc(ucfirst($req['status'])) ?></span></td>
+                            </tr>
+                        <?php endforeach ?>
+                        </tbody>
+                    </table>
+                    </div>
+                <?php endif ?>
+
+                <?php foreach ($blockedSubjects as $blocked): ?>
+                    <?php $alreadyRequested = array_filter($exceptionRequests, static fn (array $r): bool => $r['type'] === 'prerequisite' && $r['subject_code'] === $blocked['code'] && $r['status'] === 'pending'); ?>
+                    <div class="en-subject">
+                        <div class="en-subject__head">
+                            <div>
+                                <span class="en-subject__code"><?= esc($blocked['code']) ?></span>
+                                <span class="en-subject__title"><?= esc($blocked['title']) ?></span>
+                            </div>
+                        </div>
+                        <p class="en-coreq-note"><span class="material-symbols-outlined" aria-hidden="true">block</span>Missing prerequisite(s): <?= esc(implode(', ', $blocked['missing_prerequisites'])) ?></p>
+                        <?php if ($alreadyRequested !== []): ?>
+                            <span class="ac-pill ac-pill--warning">Request pending review</span>
+                        <?php else: ?>
+                            <form method="post" action="<?= site_url('student/enlistment/request-exception') ?>" class="en-submit-form">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="type" value="prerequisite">
+                                <input type="hidden" name="subject_code" value="<?= esc($blocked['code'], 'attr') ?>">
+                                <input type="text" name="reason" placeholder="Reason for requesting this exception" required style="flex:1; min-width:220px; padding:8px 10px; border:1px solid #ccd7e8; border-radius:6px; font-size:12.5px;">
+                                <button type="submit" class="ac-btn-outline">Request Exception</button>
+                            </form>
+                        <?php endif ?>
+                    </div>
+                <?php endforeach ?>
+
+                <?php $overloadPending = array_filter($exceptionRequests, static fn (array $r): bool => $r['type'] === 'overload' && $r['status'] === 'pending'); ?>
+                <?php if ((int) $unitsUsed >= (int) $cap): ?>
+                    <div class="en-subject">
+                        <div class="en-subject__head">
+                            <div>
+                                <span class="en-subject__title">Need more units than the <?= esc((string) $cap) ?>-unit cap allows?</span>
+                            </div>
+                        </div>
+                        <?php if ($overloadPending !== []): ?>
+                            <span class="ac-pill ac-pill--warning">Overload request pending review</span>
+                        <?php else: ?>
+                            <form method="post" action="<?= site_url('student/enlistment/request-exception') ?>" class="en-submit-form">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="type" value="overload">
+                                <input type="text" name="reason" placeholder="Reason for requesting an overload" required style="flex:1; min-width:220px; padding:8px 10px; border:1px solid #ccd7e8; border-radius:6px; font-size:12.5px;">
+                                <button type="submit" class="ac-btn-outline">Request Overload</button>
+                            </form>
+                        <?php endif ?>
+                    </div>
+                <?php endif ?>
+            </div>
+            <?php endif ?>
+
             <!-- Review & Submit -->
             <div class="ac-card">
                 <div class="en-section-head">

@@ -56,10 +56,20 @@ class EnrollmentModel extends Model
      * unpaid installment balance must never block routine enrollment; only
      * an explicit Finance-placed hold does.
      *
+     * $corequisiteOverride ({reason, by}) is the same idea, for an UNMET
+     * COREQUISITE — direct-enroll (unlike the enlistment cart's submit())
+     * only ever processes one subject at a time, so there's no whole-cart
+     * view to satisfy a corequisite pair atomically; a student enrolling
+     * the pair one call at a time just needs the order that actually
+     * clears (the first subject enrolled satisfies the second's check, per
+     * unmetCorequisites()'s "already actively enrolled" rule) — this
+     * override exists for the rarer case where that's not practical.
+     *
      * @param array{reason: string, by: int}|null $prerequisiteOverride
+     * @param array{reason: string, by: int}|null $corequisiteOverride
      * @return array{ok: bool, error?: string, enrollment_id?: int}
      */
-    public function enrollOne(int $userId, int $sectionId, string $subjectCode, string $method = 'manual', ?array $prerequisiteOverride = null, bool $windowOverride = false, ?array $capacityOverride = null, bool $holdOverride = false): array
+    public function enrollOne(int $userId, int $sectionId, string $subjectCode, string $method = 'manual', ?array $prerequisiteOverride = null, bool $windowOverride = false, ?array $capacityOverride = null, bool $holdOverride = false, ?array $corequisiteOverride = null): array
     {
         if (! $windowOverride && ! (new AcademicYearModel())->isRegistrationOpen()) {
             return ['ok' => false, 'error' => 'Registration is closed for the current term.'];
@@ -127,7 +137,7 @@ class EnrollmentModel extends Model
         $missing = $this->unmetPrerequisites($userId, $subjectCode);
 
         $overrideNote = null;
-        $overrideBy   = $prerequisiteOverride['by'] ?? $capacityOverride['by'] ?? $userId;
+        $overrideBy   = $prerequisiteOverride['by'] ?? $capacityOverride['by'] ?? $corequisiteOverride['by'] ?? $userId;
 
         if ($missing !== []) {
             if ($prerequisiteOverride === null || trim($prerequisiteOverride['reason']) === '') {
@@ -138,6 +148,20 @@ class EnrollmentModel extends Model
             }
 
             $overrideNote = 'Prerequisite override (unmet: ' . implode(', ', $missing) . '): ' . trim($prerequisiteOverride['reason']);
+        }
+
+        $missingCoreqs = $this->unmetCorequisites($userId, $subjectCode, $termAcademicYear);
+
+        if ($missingCoreqs !== []) {
+            if ($corequisiteOverride === null || trim($corequisiteOverride['reason']) === '') {
+                $db->transRollback();
+                $db->resetTransStatus();
+
+                return ['ok' => false, 'error' => "Corequisite not met for {$subjectCode}: " . implode(', ', $missingCoreqs) . ' must be passed or enrolled concurrently.'];
+            }
+
+            $overrideNote = ($overrideNote !== null ? $overrideNote . '; ' : '')
+                . 'Corequisite override (unmet: ' . implode(', ', $missingCoreqs) . '): ' . trim($corequisiteOverride['reason']);
         }
 
         $outsideCurriculum = $this->outsideCurriculum($userId, $subjectCode);

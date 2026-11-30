@@ -2,9 +2,12 @@
 
 namespace App\Controllers;
 
+use App\Libraries\EnlistmentWindowResolver;
 use App\Models\AcademicYearModel;
+use App\Models\EnlistmentWindowOverrideModel;
 use App\Models\EnrollmentModel;
 use App\Models\SectionModel;
+use App\Models\StudentModel;
 
 class StudentEnrollment extends BaseController
 {
@@ -36,7 +39,7 @@ class StudentEnrollment extends BaseController
             return $this->fail('This academic year is not active. Only the active term accepts new enrollments.');
         }
 
-        if ((new AcademicYearModel())->isEnlistmentOpen()) {
+        if ($this->enlistmentWindowBlocksDirectEnroll($userId)) {
             return $this->fail('Online enlistment is open — use the Enlistment wizard to build your schedule.');
         }
 
@@ -89,7 +92,7 @@ class StudentEnrollment extends BaseController
             return $this->fail('This academic year is not active. Only the active term accepts new enrollments.');
         }
 
-        if ((new AcademicYearModel())->isEnlistmentOpen()) {
+        if ($this->enlistmentWindowBlocksDirectEnroll($userId)) {
             return $this->fail('Online enlistment is open — use the Enlistment wizard to build your schedule.');
         }
 
@@ -270,6 +273,34 @@ class StudentEnrollment extends BaseController
         $active = (new AcademicYearModel())->activeFormatted();
 
         return $active !== null && $academicYear === AcademicYearModel::yearOnly($active);
+    }
+
+    /**
+     * True while the formal enlistment wizard is the path this student is
+     * meant to be using instead — same resolver StudentEnlistment::wizard()/
+     * StudentEnlistmentModel::submit() check, so a program-scoped window
+     * (Enlistment.windowMode = 'program_scoped') closing for this student's
+     * own program is respected here too. Previously this only ever checked
+     * the institution-wide term window (AcademicYearModel::isEnlistmentOpen()
+     * with no program), so a program whose own window had already closed
+     * (while the registrar's broader window was still "open") could neither
+     * use the wizard NOR fall back to direct-enroll — stuck either way.
+     * A student-granted window override still means "go use the wizard",
+     * same as it does for StudentEnlistment itself.
+     */
+    private function enlistmentWindowBlocksDirectEnroll(int $userId): bool
+    {
+        $student = (new StudentModel())->where('user_id', $userId)->first();
+        $programId = $student['program_id'] !== null ? (int) $student['program_id'] : null;
+
+        if ((new EnlistmentWindowResolver())->isOpenFor(null, $programId)) {
+            return true;
+        }
+
+        $enlistTerm = (new AcademicYearModel())->upcomingFormatted();
+
+        return $student !== null && $enlistTerm !== null
+            && (new EnlistmentWindowOverrideModel())->hasOverride((int) $student['student_id'], $enlistTerm);
     }
 
     private function fail(string $message)

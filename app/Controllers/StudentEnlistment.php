@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Libraries\StudentProgressService;
 use App\Models\AcademicYearModel;
 use App\Models\CollegeModel;
+use App\Models\EnlistmentExceptionRequestModel;
 use App\Models\EnlistmentOverrideModel;
 use App\Models\EnlistmentWindowOverrideModel;
 use App\Models\EnrollmentModel;
@@ -60,6 +61,8 @@ class StudentEnlistment extends BaseController
                 'enlistment'         => null,
                 'items'              => [],
                 'dueSubjects'        => [],
+                'blockedSubjects'    => [],
+                'exceptionRequests'  => [],
                 'eligible'           => true,
                 'balance'            => 0.0,
                 'cap'                => (int) (setting('Academic.maxStudentUnits') ?? 24),
@@ -79,6 +82,7 @@ class StudentEnlistment extends BaseController
 
         $programName = $student['program_id'] !== null ? CollegeModel::programNameById((int) $student['program_id']) : null;
         $dueSubjects = [];
+        $blockedSubjects = [];
 
         // Maps academic_years.semester ('1st'/'2nd'/'Summer') to the code
         // curriculum_subjects.semester actually stores ('1'/'2'/'3') — the
@@ -106,6 +110,17 @@ class StudentEnlistment extends BaseController
 
                 if ($item['status'] === 'not_started' && ! empty($item['missing_prerequisites'])) {
                     if (! $overrides->hasOverride((int) $student['student_id'], $item['code'], $enlistTerm)) {
+                        // Blocked, and not yet cleared — surfaced separately
+                        // so the student can submit an exception request for
+                        // it (see requestException()) instead of the subject
+                        // simply vanishing from the course-selection table
+                        // with no path forward but to find staff in person.
+                        $blockedSubjects[] = [
+                            'code'                  => $item['code'],
+                            'title'                 => $item['title'],
+                            'missing_prerequisites' => $item['missing_prerequisites'],
+                        ];
+
                         continue;
                     }
 
@@ -150,6 +165,8 @@ class StudentEnlistment extends BaseController
             }
         }
 
+        $exceptionRequests = (new EnlistmentExceptionRequestModel())->forStudentTerm((int) $student['student_id'], $enlistTerm);
+
         return view('student/enlistment', [
             'pageTitle'   => 'Enlistment',
             'windowOpen'  => $windowOpen,
@@ -158,6 +175,8 @@ class StudentEnlistment extends BaseController
             'enlistment'  => $enlistment,
             'items'       => $items,
             'dueSubjects' => $dueSubjects,
+            'blockedSubjects'   => $blockedSubjects,
+            'exceptionRequests' => $exceptionRequests,
             'eligible'    => $eligible,
             'balance'     => $balance,
             'cap'         => (int) (setting('Academic.maxStudentUnits') ?? 24),
@@ -260,6 +279,47 @@ class StudentEnlistment extends BaseController
         }
 
         return $redirect;
+    }
+
+    /**
+     * Student-initiated overload or prerequisite exception request — lands
+     * 'pending' in EnlistmentExceptionRequestModel for the chairperson queue
+     * (chairperson/exception-requests) to decide, rather than requiring the
+     * student to find staff in person the way a manual grant previously
+     * always worked.
+     */
+    public function requestException()
+    {
+        $userId  = (int) auth()->id();
+        $student = (new StudentModel())->where('user_id', $userId)->first();
+
+        if ($student === null) {
+            return redirect()->to('/student/enlistment')->with('errors', ['No student record is linked to your account.']);
+        }
+
+        $enlistTerm = (new AcademicYearModel())->upcomingFormatted();
+
+        if ($enlistTerm === null) {
+            return redirect()->to('/student/enlistment')->with('errors', ['No upcoming term to request against.']);
+        }
+
+        $type        = (string) $this->request->getPost('type');
+        $subjectCode = (string) $this->request->getPost('subject_code');
+        $reason      = (string) $this->request->getPost('reason');
+
+        $result = (new EnlistmentExceptionRequestModel())->request(
+            (int) $student['student_id'],
+            $enlistTerm,
+            $type,
+            $subjectCode !== '' ? $subjectCode : null,
+            $reason
+        );
+
+        if (! $result['ok']) {
+            return redirect()->to('/student/enlistment')->with('errors', [$result['error']]);
+        }
+
+        return redirect()->to('/student/enlistment')->with('message', 'Your exception request was submitted for review.');
     }
 
     public function removeItem()

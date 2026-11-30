@@ -29,6 +29,10 @@ class DeanPortal
                         'title' => 'My College',
                         'text'  => "Your college's departments, faculty, and student counts. Assign or reassign a department's chairperson, add a new department, or edit your college's details.",
                     ]],
+                    'schedule-overview' => ['label' => 'Schedule & Load', 'icon' => 'calendar_view_week', 'url' => 'dean/college/schedule-overview', 'help' => [
+                        'title' => 'Schedule & Load Oversight',
+                        'text'  => "Read-only: every plotted class and every faculty member's teaching load, across your whole college. Plotting itself stays with each department's chairperson.",
+                    ]],
                     'grade-approvals' => ['label' => 'Grade Approvals', 'icon' => 'grade',     'url' => 'dean/grade-approvals', 'help' => [
                         'title' => 'Grade Approvals',
                         'text'  => "Classes recommended by their chairperson land here for your note, before moving on to the registrar for final approval and locking.",

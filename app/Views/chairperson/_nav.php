@@ -77,5 +77,9 @@ return [
             'title' => 'Enlistment Window',
             'text'  => "Open or close the period during which your department's students can pre-register for the upcoming term, and set the per-student unit cap. Outside this window, students fall back to direct self-enrollment.",
         ]],
+        'exception-requests'      => ['label' => 'Exception Requests',     'icon' => 'rule_folder',        'url' => 'chairperson/exception-requests', 'badge' => $badges['exception-requests'] ?? 0, 'help' => [
+            'title' => 'Exception Requests',
+            'text'  => "Overload and prerequisite exception requests students submitted themselves during enlistment. Approving a prerequisite request grants the same waiver you'd otherwise grant manually on Student Progress; approving an overload request lifts the unit cap for that student this term.",
+        ]],
     ],
 ];

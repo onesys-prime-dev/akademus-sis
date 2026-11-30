@@ -4,6 +4,7 @@ namespace App\Libraries;
 
 use App\Models\AcademicYearModel;
 use App\Models\EnrollmentModel;
+use App\Models\GradingScaleModel;
 use App\Models\StudentModel;
 use App\Models\SubjectModel;
 
@@ -277,7 +278,7 @@ class StudentProgressService
     /**
      * @param list<int> $curriculumIds
      *
-     * @return array<int, list<array{subject_id: int, subject_code: string, subject_name: string, units: float}>>
+     * @return array<int, list<array{subject_id: int, subject_code: string, subject_name: string, units: float, year_level: int, semester: int}>>
      */
     private function requiredSubjectsByCurriculum(array $curriculumIds): array
     {
@@ -286,7 +287,7 @@ class StudentProgressService
         }
 
         $rows = db_connect()->table('curriculum_subjects cs')
-            ->select('cs.curriculum_id, s.subject_id, s.subject_code, s.subject_name, s.units')
+            ->select('cs.curriculum_id, cs.year_level, cs.semester, s.subject_id, s.subject_code, s.subject_name, s.units')
             ->join('subjects s', 's.subject_id = cs.subject_id')
             ->whereIn('cs.curriculum_id', $curriculumIds)
             ->where('cs.is_active', 1)
@@ -304,6 +305,8 @@ class StudentProgressService
                 'subject_code' => $row['subject_code'],
                 'subject_name' => $row['subject_name'],
                 'units'        => (float) $row['units'],
+                'year_level'   => (int) $row['year_level'],
+                'semester'     => (int) $row['semester'],
             ];
         }
 
@@ -327,7 +330,7 @@ class StudentProgressService
         }
 
         $rows = db_connect()->table('grades')
-            ->select('user_id, subject_code, grade_value, is_passing, locked_at')
+            ->select('user_id, subject_code, grade_value, is_passing, grading_scale_id, locked_at')
             ->whereIn('user_id', $userIds)
             ->where('status', 'locked')
             ->orderBy('locked_at', 'ASC')
@@ -346,12 +349,152 @@ class StudentProgressService
             }
 
             $byUser[$userId][$code] = [
-                'grade_value' => $row['grade_value'],
-                'is_passing'  => $row['is_passing'] === null ? null : (bool) $row['is_passing'],
+                'grade_value'      => $row['grade_value'],
+                'is_passing'       => $row['is_passing'] === null ? null : (bool) $row['is_passing'],
+                'grading_scale_id' => $row['grading_scale_id'] !== null ? (int) $row['grading_scale_id'] : null,
             ];
         }
 
         return $byUser;
+    }
+
+    /**
+     * Read-only curriculum checklist for the Student portal: every required
+     * subject, grouped the way a curriculum is actually organized (year
+     * level, then semester), each tagged with its status against the
+     * student's own locked grades and current enrollments — plus a
+     * units-weighted GWA.
+     *
+     * GWA is units-weighted over every locked grade recorded under a
+     * non-letter scale (numeric_gwa or percentage — grading_scales.type,
+     * snapshotted per grade at grading_scale_id), the same rule
+     * StudentGrades::computeGwa() already uses for the per-term GWA on the
+     * My Grades page, kept identical here. On a retake only the best
+     * recorded value for a subject counts, matching lockedGradesByUser()'s
+     * own "a pass always wins" rule.
+     *
+     * @return array{terms: list<array{year_level:int, semester:int, subjects:list<array>}>, gwa: ?float, completion_pct: ?float, completed_units: float, total_units: float}|null
+     */
+    public function checklistFor(int $studentId): ?array
+    {
+        $student = (new StudentModel())->find($studentId);
+
+        if ($student === null) {
+            return null;
+        }
+
+        $curriculumId = $student['curriculum_id'] !== null ? (int) $student['curriculum_id'] : null;
+        $required = $curriculumId !== null ? ($this->requiredSubjectsByCurriculum([$curriculumId])[$curriculumId] ?? []) : [];
+
+        $userId = (int) $student['user_id'];
+        $grades = $this->lockedGradesByUser([$userId])[$userId] ?? [];
+        $enrolled = $this->currentEnrollmentsByUser([$userId])[$userId] ?? [];
+
+        $subjectIds = array_column($required, 'subject_id');
+        $acceptableIdsMap = (new SubjectRequirementService())->acceptableSubjectIdsFor($subjectIds);
+        $codeById = $this->codeById($acceptableIdsMap);
+
+        // Same rule StudentGrades::computeGwa() already uses for the
+        // per-term GWA on the My Grades page: any non-letter scale
+        // contributes (numeric_gwa or percentage both have a number line to
+        // weight), a letter scale does not — kept identical here so a
+        // student's cumulative GWA doesn't silently use a different rule
+        // than their own per-term figures.
+        $scaleTypeById = array_column((new GradingScaleModel())->findAll(), 'type', 'scale_id');
+
+        $terms = [];
+        $totalUnits = 0.0;
+        $completedUnits = 0.0;
+        $gwaUnits = 0.0;
+        $gwaPoints = 0.0;
+
+        foreach ($required as $req) {
+            $units = (float) $req['units'];
+            $totalUnits += $units;
+            $reqId = (int) $req['subject_id'];
+            $acceptableIds = $acceptableIdsMap[$reqId] ?? [$reqId];
+
+            $passingVia = null;
+            $attemptGrade = null;
+
+            foreach ($acceptableIds as $id) {
+                $code = $codeById[$id] ?? null;
+
+                if ($code === null || ! isset($grades[$code])) {
+                    continue;
+                }
+
+                $g = $grades[$code];
+
+                if ($g['is_passing'] === true) {
+                    $passingVia = $code;
+                    $attemptGrade ??= $g;
+                    break;
+                }
+
+                if ($attemptGrade === null) {
+                    $attemptGrade = $g;
+                }
+            }
+
+            $status = 'remaining';
+            $gradeValue = null;
+
+            if ($passingVia !== null) {
+                $completedUnits += $units;
+                $status = 'passed';
+                $gradeValue = $attemptGrade['grade_value'];
+                $scaleType = $attemptGrade['grading_scale_id'] !== null ? ($scaleTypeById[$attemptGrade['grading_scale_id']] ?? null) : null;
+
+                if ($scaleType !== null && $scaleType !== 'letter' && is_numeric($gradeValue)) {
+                    $gwaUnits += $units;
+                    $gwaPoints += $units * (float) $gradeValue;
+                }
+            } elseif ($attemptGrade !== null) {
+                $gradeValue = $attemptGrade['grade_value'];
+                $scaleType = $attemptGrade['grading_scale_id'] !== null ? ($scaleTypeById[$attemptGrade['grading_scale_id']] ?? null) : null;
+
+                if ($attemptGrade['is_passing'] === false) {
+                    $status = 'failed';
+
+                    if ($scaleType !== null && $scaleType !== 'letter' && is_numeric($gradeValue)) {
+                        $gwaUnits += $units;
+                        $gwaPoints += $units * (float) $gradeValue;
+                    }
+                } else {
+                    $status = 'unresolved';
+                }
+            } elseif (isset($enrolled[$req['subject_code']])) {
+                $status = 'enrolled';
+            }
+
+            $terms[$req['year_level']][$req['semester']][] = [
+                'code'        => $req['subject_code'],
+                'title'       => $req['subject_name'],
+                'units'       => $units,
+                'status'      => $status,
+                'grade_value' => $gradeValue,
+                'via'         => $passingVia !== null && $passingVia !== $req['subject_code'] ? $passingVia : null,
+            ];
+        }
+
+        $termRows = [];
+
+        foreach ($terms as $yearLevel => $semesters) {
+            foreach ($semesters as $semester => $subjects) {
+                $termRows[] = ['year_level' => $yearLevel, 'semester' => $semester, 'subjects' => $subjects];
+            }
+        }
+
+        usort($termRows, static fn (array $a, array $b): int => [$a['year_level'], $a['semester']] <=> [$b['year_level'], $b['semester']]);
+
+        return [
+            'terms'           => $termRows,
+            'gwa'             => $gwaUnits > 0 ? round($gwaPoints / $gwaUnits, 2) : null,
+            'completion_pct'  => $totalUnits > 0 ? round($completedUnits / $totalUnits * 100, 1) : null,
+            'completed_units' => $completedUnits,
+            'total_units'     => $totalUnits,
+        ];
     }
 
     /**

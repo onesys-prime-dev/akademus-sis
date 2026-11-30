@@ -184,7 +184,8 @@ class StudentRecordController extends BaseController
 
         $overridePrereq   = $this->request->getPost('override_prerequisites') === '1';
         $overrideCapacity = $this->request->getPost('override_capacity') === '1';
-        $rules            = ['class' => 'required', 'reason' => ($overridePrereq || $overrideCapacity) ? 'required|min_length[5]' : 'permit_empty'];
+        $overrideCoreq    = $this->request->getPost('override_corequisites') === '1';
+        $rules            = ['class' => 'required', 'reason' => ($overridePrereq || $overrideCapacity || $overrideCoreq) ? 'required|min_length[5]' : 'permit_empty'];
 
         if (! $this->validate($rules)) {
             return redirect()->to($this->recordUrl($id))->with('errors', $this->validator->getErrors());
@@ -210,14 +211,15 @@ class StudentRecordController extends BaseController
             $overrideArg($overridePrereq),
             auth()->user()->can('calendar.override'),
             $overrideArg($overrideCapacity),
-            auth()->user()->can('finance.override')
+            auth()->user()->can('finance.override'),
+            $overrideArg($overrideCoreq)
         );
 
         if (! $result['ok']) {
             return redirect()->to($this->recordUrl($id))->with('errors', [$result['error']]);
         }
 
-        if ($overridePrereq || $overrideCapacity) {
+        if ($overridePrereq || $overrideCapacity || $overrideCoreq) {
             // enrollment_logs (written inside enrollOne) is enrollment-specific;
             // audit_logs is the cross-domain compliance view
             // (admin/audit-logs) staff actually search across every kind of
@@ -228,7 +230,7 @@ class StudentRecordController extends BaseController
                 'enrollment',
                 $result['enrollment_id'],
                 null,
-                ['subject_code' => $subjectCode, 'override_prerequisites' => $overridePrereq, 'override_capacity' => $overrideCapacity],
+                ['subject_code' => $subjectCode, 'override_prerequisites' => $overridePrereq, 'override_capacity' => $overrideCapacity, 'override_corequisites' => $overrideCoreq],
                 $reason,
                 $actorId,
                 $this->isRegistrarPortal() ? 'registrar' : 'admin'

@@ -5,8 +5,10 @@ namespace App\Controllers\Dean;
 use App\Controllers\BaseController;
 use App\Libraries\DeanPortal;
 use App\Libraries\SchedulingAuthorization;
+use App\Models\AcademicYearModel;
 use App\Models\CollegeModel;
 use App\Models\DepartmentModel;
+use App\Models\FacultyAssignmentModel;
 use App\Models\FacultyDepartmentModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Shield\Entities\User;
@@ -87,6 +89,129 @@ class CollegeController extends BaseController
             'pageTitle' => 'My Colleges',
             'colleges'  => $colleges,
         ] + DeanPortal::shell('college'));
+    }
+
+    /**
+     * Read-only, college-wide: every plotted class meeting and every
+     * faculty member's total teaching load, across every department this
+     * dean is authorized for — Chairperson's own Schedule Plotting grid
+     * one level up, but deliberately without any of its editing/drag-drop
+     * powers (no assign/move/room-change actions here at all; a dean
+     * inspects, a chairperson plots). Selectable term defaults to whichever
+     * is currently active.
+     */
+    public function scheduleOverview()
+    {
+        $collegeIds = $this->authorizedColleges();
+
+        $years = (new AcademicYearModel())->orderBy('is_active', 'DESC')->orderBy('label', 'DESC')->orderBy('semester', 'DESC')->findAll();
+        $terms = array_map(static fn (array $y): string => AcademicYearModel::format($y['label'], $y['semester']), $years);
+
+        $requested    = (string) $this->request->getGet('academic_year');
+        $academicYear = $requested !== '' && in_array($requested, $terms, true) ? $requested : ((new AcademicYearModel())->activeFormatted() ?? ($terms[0] ?? null));
+
+        if ($collegeIds === [] || $academicYear === null) {
+            return view('dean/college/schedule_overview', [
+                'pageTitle'    => 'Schedule & Load Oversight',
+                'terms'        => $terms,
+                'academicYear' => $academicYear,
+                'departments'  => [],
+                'faculty'      => [],
+            ] + DeanPortal::shell('schedule-overview'));
+        }
+
+        $deptRows = (new DepartmentModel())->whereIn('college_id', $collegeIds)->orderBy('name')->findAll();
+        $collegeModel = new CollegeModel();
+
+        $programsByDept = [];
+        $allPrograms    = [];
+
+        foreach ($deptRows as $dept) {
+            $programs = $collegeModel->programsOfSubDept((int) $dept['dept_id']);
+            $programsByDept[(int) $dept['dept_id']] = $programs;
+            $allPrograms = array_merge($allPrograms, $programs);
+        }
+
+        $allPrograms = array_values(array_unique($allPrograms));
+
+        $scheduleRows = $allPrograms === [] ? [] : db_connect()->table('plotted_schedules')
+            ->whereIn('program', $allPrograms)
+            ->where('academic_year', $academicYear)
+            ->orderBy('program')->orderBy('year_level')->orderBy('section')->orderBy('day')->orderBy('start_time')
+            ->get()
+            ->getResultArray();
+
+        $rowsByProgram = [];
+
+        foreach ($scheduleRows as $row) {
+            $rowsByProgram[$row['program']][] = $row;
+        }
+
+        $departments = [];
+
+        foreach ($deptRows as $dept) {
+            $rows = [];
+
+            foreach ($programsByDept[(int) $dept['dept_id']] as $program) {
+                $rows = array_merge($rows, $rowsByProgram[$program] ?? []);
+            }
+
+            $departments[] = [
+                'dept_id' => (int) $dept['dept_id'],
+                'name'    => $dept['name'],
+                'code'    => $dept['code'],
+                'rows'    => $rows,
+            ];
+        }
+
+        // Faculty load summary: every faculty member affiliated with any
+        // department in this college (primary or secondary — same pool
+        // addFacultyAccess() already draws from), their total load this
+        // term against the system-wide cap.
+        $facultyIds = [];
+
+        foreach ($deptRows as $dept) {
+            $facultyIds = array_merge($facultyIds, (new FacultyDepartmentModel())->userIdsForDepartment((int) $dept['dept_id']));
+        }
+
+        $facultyIds = array_values(array_unique($facultyIds));
+        $cap        = (float) (setting('Academic.maxFacultyUnits') ?? 24);
+        $faculty    = [];
+
+        if ($facultyIds !== []) {
+            $rows = db_connect()->table('users u')
+                ->select('u.id, u.username, u.photo_mime')
+                ->whereIn('u.id', $facultyIds)
+                ->where('u.deleted_at', null)
+                ->orderBy('u.username')
+                ->get()
+                ->getResultArray();
+
+            $assignmentModel = new FacultyAssignmentModel();
+
+            foreach ($rows as $row) {
+                $units = $assignmentModel->totalLoadUnits((int) $row['id'], $academicYear);
+
+                $faculty[] = [
+                    'id'         => (int) $row['id'],
+                    'username'   => $row['username'],
+                    'photo_mime' => $row['photo_mime'] ?? null,
+                    'units'      => $units,
+                    'cap'        => $cap,
+                    'over_cap'   => $units > $cap,
+                ];
+            }
+
+            usort($faculty, static fn (array $a, array $b): int => $b['units'] <=> $a['units']);
+        }
+
+        return view('dean/college/schedule_overview', [
+            'pageTitle'    => 'Schedule & Load Oversight',
+            'terms'        => $terms,
+            'academicYear' => $academicYear,
+            'departments'  => $departments,
+            'faculty'      => $faculty,
+        ] + DeanPortal::shell('schedule-overview'));
     }
 
     public function show($id)

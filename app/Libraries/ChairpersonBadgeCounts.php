@@ -4,6 +4,7 @@ namespace App\Libraries;
 
 use App\Models\AcademicYearModel;
 use App\Models\CollegeModel;
+use App\Models\EnlistmentExceptionRequestModel;
 use App\Models\GradeChangeRequestModel;
 use App\Models\GradeModel;
 use App\Models\StudentEnlistmentModel;
@@ -30,6 +31,7 @@ class ChairpersonBadgeCounts
                 'enlistment-approvals'  => 0,
                 'placement-requests'    => 0,
                 'shared-subjects'       => 0,
+                'exception-requests'    => 0,
             ];
         }
 
@@ -49,7 +51,37 @@ class ChairpersonBadgeCounts
             'enlistment-approvals'  => count((new StudentEnlistmentModel())->pendingChairRecommendation($programs)),
             'placement-requests'    => $this->placementRequestsCount($subDeptIds),
             'shared-subjects'       => $this->needsPlottingCount($subDeptIds),
+            'exception-requests'    => $this->exceptionRequestsCount($subDeptIds),
         ];
+    }
+
+    /**
+     * Pending student-initiated overload/prerequisite exception requests
+     * (EnlistmentExceptionRequestModel) for students in any program owned
+     * by these sub-departments — mirrors Chairperson\ExceptionRequestController
+     * ::index()'s own scoping.
+     */
+    private function exceptionRequestsCount(array $subDeptIds): int
+    {
+        $programIds = array_column(
+            db_connect()->table('programs')->select('program_id')->whereIn('department_id', $subDeptIds)->get()->getResultArray(),
+            'program_id'
+        );
+
+        if ($programIds === []) {
+            return 0;
+        }
+
+        $studentIds = array_column(
+            db_connect()->table('students')->select('student_id')->whereIn('program_id', $programIds)->get()->getResultArray(),
+            'student_id'
+        );
+
+        if ($studentIds === []) {
+            return 0;
+        }
+
+        return count((new EnlistmentExceptionRequestModel())->pendingForStudents(array_map('intval', $studentIds)));
     }
 
     /**

@@ -110,7 +110,14 @@ class StudentEnlistmentModel extends Model
         $cap   = (int) (setting('Academic.maxStudentUnits') ?? 24);
         $sum   = (float) ($this->db->table('enlistment_items')->selectSum('units')->where('enlistment_id', $enlistmentId)->get()->getRowArray()['units'] ?? 0);
 
-        if ($sum + $units > $cap) {
+        // An approved overload exception request (see
+        // EnlistmentExceptionRequestModel) lifts the cap entirely for this
+        // student/term, rather than raising it by some unspecified amount —
+        // the chairperson who approves it can already see the student's
+        // full cart and stated reason before deciding to approve at all.
+        $overloadApproved = (new EnlistmentExceptionRequestModel())->hasApprovedOverload((int) $enlistment['student_id'], $enlistment['academic_year']);
+
+        if (! $overloadApproved && $sum + $units > $cap) {
             return ['ok' => false, 'error' => "Adding {$subjectCode} ({$units} units) would exceed the {$cap}-unit cap for this term."];
         }
 
