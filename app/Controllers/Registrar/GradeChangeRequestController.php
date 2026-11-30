@@ -18,9 +18,27 @@ class GradeChangeRequestController extends BaseController
     public function index()
     {
         return view('registrar/grade_change_requests', [
-            'pageTitle' => 'Grade Correction Requests',
-            'requests'  => (new GradeChangeRequestModel())->pendingRegistrarFinal(),
+            'pageTitle'         => 'Grade Correction Requests',
+            'requests'          => (new GradeChangeRequestModel())->pendingRegistrarFinal(),
+            'overdueIncompletes' => (new GradeModel())->overdueIncompletes(),
         ] + RegistrarPortal::shell('grade-change-requests'));
+    }
+
+    /**
+     * Manual, explicit, audited bulk action — see GradeModel::
+     * expireOverdueIncompletes()'s own docblock for why this isn't a silent
+     * cron/page-load side effect.
+     */
+    public function processExpiredIncompletes()
+    {
+        $registrarId = (int) auth()->id();
+        $expired     = (new GradeModel())->expireOverdueIncompletes($registrarId);
+
+        if ($expired === []) {
+            return redirect()->to('/registrar/grade-change-requests')->with('message', 'No overdue incompletes to process.');
+        }
+
+        return redirect()->to('/registrar/grade-change-requests')->with('message', count($expired) . ' overdue INCOMPLETE grade(s) converted to failing.');
     }
 
     /**

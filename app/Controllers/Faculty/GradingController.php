@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Models\FacultyAssignmentModel;
 use App\Models\GradeChangeRequestModel;
 use App\Models\GradeModel;
+use App\Models\StudentModel;
 
 /**
  * Faculty-side grade entry. One "class" here is exactly one
@@ -88,6 +89,8 @@ class GradingController extends BaseController
 
         $result = (new GradeModel())->rosterWithGrades($context['academic_year'], $context['program'], $context['year_level'], $context['section'], $context['subject_code']);
 
+        $weights = setting('Academic.gradingWeights');
+
         return view('faculty/grading/class', [
             'pageTitle' => 'Grading — ' . $context['subject_code'],
             'user'      => ['name' => auth()->user()->username ?? 'Faculty'],
@@ -95,6 +98,9 @@ class GradingController extends BaseController
             'section'   => $result['section'],
             'offering'  => $result['offering'],
             'roster'    => $result['roster'],
+            'gradingWeights' => is_array($weights) && isset($weights['prelim'], $weights['midterm'], $weights['final'])
+                ? $weights
+                : ['prelim' => 0.30, 'midterm' => 0.30, 'final' => 0.40],
         ]);
     }
 
@@ -139,8 +145,11 @@ class GradingController extends BaseController
 
             $value   = (string) ($entry['value'] ?? '');
             $remarks = isset($entry['remarks']) ? (string) $entry['remarks'] : null;
+            $prelim  = isset($entry['prelim']) && $entry['prelim'] !== '' ? (string) $entry['prelim'] : null;
+            $midterm = isset($entry['midterm']) && $entry['midterm'] !== '' ? (string) $entry['midterm'] : null;
+            $final   = isset($entry['final']) && $entry['final'] !== '' ? (string) $entry['final'] : null;
 
-            if ($value === '') {
+            if ($value === '' && $prelim === null && $midterm === null && $final === null) {
                 continue;
             }
 
@@ -152,7 +161,7 @@ class GradingController extends BaseController
                 'academic_year' => $context['academic_year'],
             ];
 
-            $saved = $gradeModel->saveOne($rowContext, $enrollmentId, $value, $remarks, $facultyId, auth()->user()->can('calendar.override'));
+            $saved = $gradeModel->saveOne($rowContext, $enrollmentId, $value, $remarks, $facultyId, auth()->user()->can('calendar.override'), $prelim, $midterm, $final);
 
             if (! $saved['ok']) {
                 $errors[] = "{$rosterById[$enrollmentId]['username']}: {$saved['error']}";
@@ -235,6 +244,92 @@ class GradingController extends BaseController
         }
 
         return redirect()->to('/faculty/grading/change-requests')->with('message', 'Response submitted to the chairperson.');
+    }
+
+    /**
+     * Faculty-initiated INC completion — see GradeChangeRequestModel::
+     * requestIncCompletion()'s own docblock for why this skips the
+     * registrar's issueForm() step that an ordinary correction requires.
+     */
+    public function requestIncCompletion()
+    {
+        $facultyId = (int) auth()->id();
+        $gradeId   = (int) $this->request->getPost('grade_id');
+        $value     = (string) $this->request->getPost('requested_value');
+        $reason    = (string) $this->request->getPost('reason');
+
+        if ($gradeId === 0 || trim($value) === '' || trim($reason) === '') {
+            return redirect()->back()->with('errors', ['A completion grade and reason are both required.']);
+        }
+
+        $files  = $this->request->getFileMultiple('attachments') ?? [];
+        $result = (new GradeChangeRequestModel())->requestIncCompletion($gradeId, $value, $reason, $facultyId, $files);
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('errors', [$result['error']]);
+        }
+
+        return redirect()->back()->with('message', 'INC completion submitted for the chairperson\'s recommendation.');
+    }
+
+    /**
+     * CSV export of one class's roster — same context/ownership rules as
+     * show(). Values are string-cast and comma/quote-escaped through
+     * fputcsv(); nothing here is formula-prefixed since every column is a
+     * name, number, or plain code, never attacker-influenced spreadsheet
+     * content.
+     */
+    public function exportClassList()
+    {
+        $facultyId = (int) auth()->id();
+        $context   = $this->requireContext();
+
+        if ($context === null) {
+            return redirect()->to('/faculty/grading')->with('errors', ['Missing class context.']);
+        }
+
+        $owns = (new FacultyAssignmentModel())->where(array_merge($context, ['user_id' => $facultyId]))->first();
+
+        if ($owns === null) {
+            return redirect()->to('/faculty/grading')->with('errors', ['You are not assigned to that class.']);
+        }
+
+        $result = (new GradeModel())->rosterWithGrades($context['academic_year'], $context['program'], $context['year_level'], $context['section'], $context['subject_code']);
+
+        $userIds        = array_column($result['roster'], 'user_id');
+        $studentNumbers = $userIds === [] ? [] : array_column(
+            (new StudentModel())->whereIn('user_id', $userIds)->findAll(),
+            'student_number',
+            'user_id'
+        );
+
+        $filename = $context['subject_code'] . '_' . $context['section'] . '_class_list.csv';
+
+        $this->response->setHeader('Content-Type', 'text/csv');
+        $this->response->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"');
+
+        $out = fopen('php://temp', 'w+');
+        fputcsv($out, ['Student No.', 'Name', 'Prelim', 'Midterm', 'Final', 'Final Grade', 'Remarks']);
+
+        foreach ($result['roster'] as $row) {
+            $grade = $row['grade'];
+
+            fputcsv($out, [
+                $studentNumbers[(int) $row['user_id']] ?? '',
+                $row['username'] ?? '',
+                $grade['prelim_value'] ?? '',
+                $grade['midterm_value'] ?? '',
+                $grade['final_value'] ?? '',
+                $grade['grade_value'] ?? '',
+                $grade['remarks'] ?? '',
+            ]);
+        }
+
+        rewind($out);
+        $csv = stream_get_contents($out);
+        fclose($out);
+
+        return $this->response->setBody($csv);
     }
 
     public function requestChange()

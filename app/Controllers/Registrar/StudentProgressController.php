@@ -3,6 +3,7 @@
 namespace App\Controllers\Registrar;
 
 use App\Controllers\BaseController;
+use App\Libraries\AcademicStandingService;
 use App\Libraries\RegistrarPortal;
 use App\Libraries\StudentProgressService;
 use App\Models\AcademicYearModel;
@@ -119,6 +120,7 @@ class StudentProgressController extends BaseController
             'ok'           => true,
             'student'      => $identity,
             'progress'     => $progress,
+            'standing'     => (new AcademicStandingService())->computeFor($studentId, $activeTerm),
             'academicYear' => $activeTerm,
             'overrides'    => array_map(static fn (array $o): array => [
                 'id'           => (int) $o['id'],

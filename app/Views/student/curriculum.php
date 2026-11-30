@@ -24,9 +24,17 @@ $semesterLabel = static function (int $semester): string {
 $statusMeta = [
     'passed'     => ['label' => 'Passed',     'class' => 'sg-pill--pass'],
     'failed'     => ['label' => 'Failed',     'class' => 'sg-pill--fail'],
+    'incomplete' => ['label' => 'Incomplete', 'class' => ''],
     'unresolved' => ['label' => 'Unresolved', 'class' => ''],
     'enrolled'   => ['label' => 'Currently Enrolled', 'class' => ''],
     'remaining'  => ['label' => 'Remaining',  'class' => ''],
+];
+
+$standingMeta = [
+    'deans_list'    => 'sg-pill--pass',
+    'good_standing' => 'sg-pill--pass',
+    'probation'     => 'sg-pill--fail',
+    'dismissal'     => 'sg-pill--fail',
 ];
 ?>
 
@@ -62,6 +70,17 @@ $statusMeta = [
             </div>
             <strong><?= $checklist['gwa'] !== null ? esc(number_format($checklist['gwa'], 2)) : '—' ?></strong>
         </section>
+
+        <?php if ($standing !== null): ?>
+            <section class="sg-card sg-filters">
+                <div class="sg-filters__intro">
+                    <div><strong>Academic Standing</strong><span><?= esc($standing['reason']) ?></span></div>
+                </div>
+                <div class="sg-filters__controls">
+                    <span class="sg-pill <?= esc($standingMeta[$standing['standing']] ?? '') ?>"><?= esc($standing['label']) ?></span>
+                </div>
+            </section>
+        <?php endif ?>
 
         <section class="sg-card sg-filters">
             <div class="sg-filters__intro">
@@ -107,6 +126,9 @@ $statusMeta = [
                                         <span class="sg-course-title"><?= esc($subj['title']) ?></span>
                                         <?php if ($subj['via'] !== null): ?>
                                             <span class="sg-cell-secondary">Credited via <?= esc($subj['via']) ?></span>
+                                        <?php endif ?>
+                                        <?php if ($subj['status'] === 'incomplete' && $subj['inc_deadline'] !== null): ?>
+                                            <span class="sg-cell-secondary">Complete by <?= esc($subj['inc_deadline']) ?></span>
                                         <?php endif ?>
                                     </td>
                                     <td><?= esc(number_format($subj['units'], 1)) ?></td>

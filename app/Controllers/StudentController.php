@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Controllers\BaseController;
 use App\Models\AssessmentItemModel;
 use App\Models\AcademicYearModel;
+use App\Libraries\AcademicStandingService;
 use App\Libraries\StudentDashboardSchedule;
 use App\Libraries\StudentProgressService;
 use App\Models\OfficialReceiptModel;
@@ -160,12 +161,14 @@ class StudentController extends BaseController
         $student = (new StudentModel())->where('user_id', (int) auth()->id())->first();
 
         $checklist = $student !== null ? (new StudentProgressService())->checklistFor((int) $student['student_id']) : null;
+        $standing  = $student !== null ? (new AcademicStandingService())->computeFor((int) $student['student_id']) : null;
 
         return view('student/curriculum', [
             'pageTitle'  => 'Curriculum Checklist',
             'activePage' => 'curriculum',
             'account'    => $account,
             'checklist'  => $checklist,
+            'standing'   => $standing,
         ]);
     }
 

@@ -27,7 +27,14 @@ class GradeModel extends Model
         'faculty_id',
         'grading_scale_id',
         'grade_value',
+        'prelim_value',
+        'midterm_value',
+        'final_value',
         'is_passing',
+        'inc_status',
+        'inc_deadline',
+        'inc_completed_at',
+        'inc_completed_by',
         'remarks',
         'status',
         'submitted_at',
@@ -41,6 +48,9 @@ class GradeModel extends Model
         'locked_at',
         'locked_by',
     ];
+
+    /** The sentinel grade_value meaning "Incomplete" — legal under any scale type, bypassing normal scale validation. */
+    public const INCOMPLETE_VALUE = 'INC';
 
     protected $useTimestamps = true;
 
@@ -103,9 +113,23 @@ class GradeModel extends Model
      * currently active scale, for a brand-new row), so a mid-class admin
      * scale change can never leave two students on different scales.
      *
+     * $value is always the direct/final value a caller not using the
+     * Prelim/Midterm/Final breakdown would enter — existing single-value
+     * callers are entirely unaffected. When $prelim/$midterm/$final are ALL
+     * provided (non-null, non-empty) and the scale is numeric
+     * (numeric_gwa/percentage — a letter scale has no number line to
+     * average, see GradeScaleEvaluator), $value is instead IGNORED and the
+     * final grade is computed as a weighted average of the three using
+     * setting('Academic.gradingWeights') (default 30/30/40), then rounded to
+     * 2 decimals and re-validated against the scale like any other value.
+     *
+     * The literal sentinel 'INC' (or bare 'I', case-insensitive) in $value
+     * bypasses normal scale validation entirely — see GradeModel::
+     * INCOMPLETE_VALUE and the AddIncompleteLifecycleToGrades migration.
+     *
      * @return array{ok: bool, error?: string, grade_id?: int}
      */
-    public function saveOne(array $context, int $enrollmentId, string $value, ?string $remarks, int $facultyId, bool $override = false): array
+    public function saveOne(array $context, int $enrollmentId, string $value, ?string $remarks, int $facultyId, bool $override = false, ?string $prelim = null, ?string $midterm = null, ?string $final = null): array
     {
         $existing = $this->where('enrollment_id', $enrollmentId)->first();
 
@@ -133,16 +157,49 @@ class GradeModel extends Model
         }
 
         $value = trim($value);
+        $isIncomplete = in_array(strtoupper($value), ['INC', 'I'], true);
 
-        if (! GradeScaleEvaluator::isValidValue($scale, $value)) {
-            return ['ok' => false, 'error' => "\"{$value}\" is not a valid value for the {$scale['name']} scale."];
+        $prelim  = $prelim !== null ? trim($prelim) : null;
+        $midterm = $midterm !== null ? trim($midterm) : null;
+        $final   = $final !== null ? trim($final) : null;
+
+        $hasAllComponents = $prelim !== null && $prelim !== '' && $midterm !== null && $midterm !== '' && $final !== null && $final !== '';
+
+        if (! $isIncomplete && $hasAllComponents && $scale['type'] !== 'letter') {
+            if (! is_numeric($prelim) || ! is_numeric($midterm) || ! is_numeric($final)) {
+                return ['ok' => false, 'error' => 'Prelim/Midterm/Final must each be numeric.'];
+            }
+
+            $weights = $this->gradingWeights();
+            $value   = (string) round(
+                ((float) $prelim * $weights['prelim']) + ((float) $midterm * $weights['midterm']) + ((float) $final * $weights['final']),
+                2
+            );
         }
 
-        $data = [
-            'grade_value' => $value,
-            'remarks'     => $remarks !== null ? trim($remarks) : null,
-            'is_passing'  => GradeScaleEvaluator::isPassing($scale, $value),
-        ];
+        if ($isIncomplete) {
+            $data = [
+                'grade_value' => self::INCOMPLETE_VALUE,
+                'is_passing'  => null,
+                'inc_status'  => 'pending',
+            ];
+        } else {
+            if (! GradeScaleEvaluator::isValidValue($scale, $value)) {
+                return ['ok' => false, 'error' => "\"{$value}\" is not a valid value for the {$scale['name']} scale."];
+            }
+
+            $data = [
+                'grade_value' => $value,
+                'is_passing'  => GradeScaleEvaluator::isPassing($scale, $value),
+                'inc_status'  => null,
+                'inc_deadline' => null,
+            ];
+        }
+
+        $data['remarks']       = $remarks !== null ? trim($remarks) : null;
+        $data['prelim_value']  = $prelim !== '' ? $prelim : null;
+        $data['midterm_value'] = $midterm !== '' ? $midterm : null;
+        $data['final_value']   = $final !== '' ? $final : null;
 
         if ($existing !== null) {
             $this->update($existing['grade_id'], $data);
@@ -163,6 +220,23 @@ class GradeModel extends Model
         ]));
 
         return ['ok' => true, 'grade_id' => $this->getInsertID()];
+    }
+
+    /**
+     * @return array{prelim: float, midterm: float, final: float}
+     */
+    private function gradingWeights(): array
+    {
+        $weights = setting('Academic.gradingWeights');
+
+        if (! is_array($weights) || ! isset($weights['prelim'], $weights['midterm'], $weights['final'])) {
+            // 30/30/40 — the most common Prelim/Midterm/Final split in
+            // Philippine higher-ed institutions; configurable per
+            // Admin\AcademicSettingsController.
+            return ['prelim' => 0.30, 'midterm' => 0.30, 'final' => 0.40];
+        }
+
+        return ['prelim' => (float) $weights['prelim'], 'midterm' => (float) $weights['midterm'], 'final' => (float) $weights['final']];
     }
 
     /**
@@ -378,7 +452,17 @@ class GradeModel extends Model
 
         $auditLog = new AuditLogModel();
 
+        // Locking is the official moment an INC grade's completion clock
+        // starts — mirrors locked_at itself being the only timestamp that
+        // already means "this is now official," not draft/submitted time.
+        $incMonths = (int) (setting('Academic.incCompletionMonths') ?? 12);
+        $deadline  = date('Y-m-d', strtotime("+{$incMonths} months"));
+
         foreach ($rows['rows'] as $row) {
+            if ($row['grade_value'] === self::INCOMPLETE_VALUE) {
+                $this->update($row['grade_id'], ['inc_status' => 'pending', 'inc_deadline' => $deadline]);
+            }
+
             $auditLog->record(
                 'grade.locked',
                 'grade',
@@ -435,6 +519,145 @@ class GradeModel extends Model
             'grade_value' => $newValue,
             'is_passing'  => $scale !== null ? GradeScaleEvaluator::isPassing($scale, $newValue) : null,
         ]);
+    }
+
+    /**
+     * The INC-completion counterpart to applyApprovedChange() — called only
+     * from GradeChangeRequestModel::finalApprove() when request_type is
+     * 'inc_completion'. Resolves the INC lifecycle fields in addition to the
+     * grade_value/is_passing an ordinary correction already updates.
+     */
+    public function completeIncomplete(int $gradeId, string $newValue, int $completedBy): void
+    {
+        $grade = $this->find($gradeId);
+
+        if ($grade === null) {
+            return;
+        }
+
+        $scale = (new GradingScaleModel())->find((int) $grade['grading_scale_id']);
+
+        $this->update($gradeId, [
+            'grade_value'      => $newValue,
+            'is_passing'       => $scale !== null ? GradeScaleEvaluator::isPassing($scale, $newValue) : null,
+            'inc_status'       => 'completed',
+            'inc_completed_at' => date('Y-m-d H:i:s'),
+            'inc_completed_by' => $completedBy,
+        ]);
+    }
+
+    /**
+     * Every locked INC grade still awaiting completion (not yet completed or
+     * expired), optionally scoped to a faculty member or a set of program
+     * names — powers the Faculty "Pending Incompletes" panel and the
+     * Registrar-wide equivalent (programs omitted).
+     *
+     * @param list<string>|null $programs
+     */
+    public function pendingIncompletes(?int $facultyId = null, ?array $programs = null): array
+    {
+        if ($programs !== null && $programs === []) {
+            return [];
+        }
+
+        $query = $this->db->table('grades g')
+            ->select('g.grade_id, g.subject_code, g.academic_year, g.inc_deadline, g.faculty_id, u.username AS student_username, s.program, s.year_level, s.section')
+            ->join('users u', 'u.id = g.user_id')
+            ->join('sections s', 's.section_id = g.section_id')
+            ->where('g.status', 'locked')
+            ->where('g.grade_value', self::INCOMPLETE_VALUE)
+            ->where('g.inc_status', 'pending');
+
+        if ($facultyId !== null) {
+            $query->where('g.faculty_id', $facultyId);
+        }
+
+        if ($programs !== null) {
+            $query->whereIn('s.program', $programs);
+        }
+
+        return $query->orderBy('g.inc_deadline', 'ASC')->get()->getResultArray();
+    }
+
+    /**
+     * Pending INC grades whose deadline has already passed but haven't been
+     * processed by expireOverdueIncompletes() yet — the Registrar's "needs
+     * action" list.
+     */
+    public function overdueIncompletes(): array
+    {
+        return $this->db->table('grades g')
+            ->select('g.grade_id, g.subject_code, g.academic_year, g.inc_deadline, u.username AS student_username, s.program, s.year_level, s.section')
+            ->join('users u', 'u.id = g.user_id')
+            ->join('sections s', 's.section_id = g.section_id')
+            ->where('g.status', 'locked')
+            ->where('g.grade_value', self::INCOMPLETE_VALUE)
+            ->where('g.inc_status', 'pending')
+            ->where('g.inc_deadline <', date('Y-m-d'))
+            ->orderBy('g.inc_deadline', 'ASC')
+            ->get()
+            ->getResultArray();
+    }
+
+    /**
+     * Converts every overdue, still-pending INC grade into a failing mark —
+     * a Registrar-triggered action (no cron infrastructure exists in this
+     * codebase; every other lazily-computed "is this overdue" check here is
+     * display-only, but an INC's institutional consequence — a failing
+     * mark — is a real state change, so it stays an explicit, audited,
+     * reversible-only-via-GradeChangeRequestModel action rather than
+     * something silently flipped on page load). grade_value stays 'INC' (the
+     * historical record is preserved); is_passing flips to false and
+     * inc_status to 'expired' so every reader (StudentProgressService,
+     * grades.php, GWA/standing calculations) treats it as a failure from
+     * here on.
+     *
+     * @return list<int> grade_ids that were expired
+     */
+    public function expireOverdueIncompletes(int $actorId): array
+    {
+        $overdue = $this->overdueIncompletes();
+
+        if ($overdue === []) {
+            return [];
+        }
+
+        $auditLog      = new AuditLogModel();
+        $notifications = new NotificationModel();
+        helper('url');
+        $expiredIds = [];
+
+        foreach ($overdue as $row) {
+            $gradeId = (int) $row['grade_id'];
+
+            $this->update($gradeId, ['is_passing' => 0, 'inc_status' => 'expired']);
+
+            $auditLog->record(
+                'grade.inc_expired',
+                'grade',
+                $gradeId,
+                ['inc_status' => 'pending'],
+                ['inc_status' => 'expired', 'is_passing' => false],
+                "Completion deadline ({$row['inc_deadline']}) passed without resolution.",
+                $actorId,
+                'registrar'
+            );
+
+            $userId = $this->db->table('grades')->select('user_id')->where('grade_id', $gradeId)->get()->getRowArray()['user_id'] ?? null;
+
+            if ($userId !== null) {
+                $notifications->notify(
+                    (int) $userId,
+                    'grade.inc_expired',
+                    "Your INCOMPLETE grade for {$row['subject_code']} ({$row['academic_year']}) expired without completion and is now recorded as failing.",
+                    site_url('student/grades')
+                );
+            }
+
+            $expiredIds[] = $gradeId;
+        }
+
+        return $expiredIds;
     }
 
     /**
@@ -966,7 +1189,7 @@ class GradeModel extends Model
         $rows = $this->db->table('enrollments e')
             ->select('e.subject_code, e.academic_year, subj.subject_name, subj.units,
                       s.program, s.year_level, s.section,
-                      g.grade_value, g.grading_scale_id, g.is_passing, g.remarks')
+                      g.grade_value, g.grading_scale_id, g.is_passing, g.remarks, g.inc_deadline')
             ->join('sections s', 's.section_id = e.section_id')
             ->join('subjects subj', 'subj.subject_code = e.subject_code', 'left')
             ->join('grades g', "g.enrollment_id = e.enrollment_id AND g.status = 'locked'", 'left')

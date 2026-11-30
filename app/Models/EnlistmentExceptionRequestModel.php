@@ -10,14 +10,15 @@ use CodeIgniter\Model;
  * separate pending-state table rather than an extension of
  * EnlistmentOverrideModel/EnlistmentWindowOverrideModel.
  *
- * Routed to the chairperson queue, not a dean one: EnlistmentOverrideModel::
- * ROLES already recognizes only 'chairperson'/'registrar' as the authority
- * that may grant a prerequisite waiver, mirroring StudentProgressController's
- * own existing (staff-initiated) grantOverride() — a chairperson is the
- * "appropriate" authority this already-established rule points to. decide()
- * also accepts 'dean'/'registrar' so either can step in for a program under
- * their own authority without a schema change, but no dean/registrar queue
- * page is wired up by this change.
+ * Routed by type, matching who actually owns each kind of decision:
+ * a 'prerequisite' exception goes to the Chairperson queue — mirroring
+ * StudentProgressController's own existing (staff-initiated) grantOverride(),
+ * since EnlistmentOverrideModel::ROLES already recognizes 'chairperson' as
+ * that authority. An 'overload' exception goes to the Dean queue instead —
+ * a unit overload beyond the standard per-term cap is a college-level
+ * academic decision, not a department-level one. approve()/deny() still
+ * accept any of DECIDER_ROLES so a registrar can step in for either type
+ * without a schema change, but no registrar queue page is wired up.
  */
 class EnlistmentExceptionRequestModel extends Model
 {
@@ -92,7 +93,7 @@ class EnlistmentExceptionRequestModel extends Model
             'student'
         );
 
-        $this->notifyDecidersFor($studentId, $academicYear);
+        $this->notifyDecidersFor($studentId, $academicYear, $type);
 
         return ['ok' => true, 'id' => $id];
     }
@@ -253,27 +254,30 @@ class EnlistmentExceptionRequestModel extends Model
     /**
      * @param list<int> $studentIds
      */
-    public function pendingForStudents(array $studentIds): array
+    public function pendingForStudents(array $studentIds, ?string $type = null): array
     {
         if ($studentIds === []) {
             return [];
         }
 
-        return $this->whereIn('student_id', $studentIds)
-            ->where('status', 'pending')
-            ->orderBy('created_at', 'ASC')
-            ->findAll();
+        $builder = $this->whereIn('student_id', $studentIds)->where('status', 'pending');
+
+        if ($type !== null) {
+            $builder->where('type', $type);
+        }
+
+        return $builder->orderBy('created_at', 'ASC')->findAll();
     }
 
     /**
-     * Notifies every chairperson with scheduling authority over this
-     * student's program — same "notify a whole group of staff, not one
-     * fixed person" shape as PaymentProofModel::notifyFinanceStaff(), but
-     * scoped to the chairs who actually cover this student's program rather
-     * than a Shield group as a whole (a chairperson only has authority over
-     * their own authorized sub-departments).
+     * Routes the "a decision is waiting on you" notification to whichever
+     * authority owns this request's type: chairs for 'prerequisite', deans
+     * for 'overload'. Same "notify a whole group of staff, not one fixed
+     * person" shape as PaymentProofModel::notifyFinanceStaff(), scoped to
+     * the specific college/department this student's program belongs to
+     * rather than a Shield group as a whole.
      */
-    private function notifyDecidersFor(int $studentId, string $academicYear): void
+    private function notifyDecidersFor(int $studentId, string $academicYear, string $type): void
     {
         $student = (new StudentModel())->find($studentId);
 
@@ -289,37 +293,68 @@ class EnlistmentExceptionRequestModel extends Model
 
         $deptId = (int) $program['department_id'];
 
-        // users.sub_department_id on a chairperson account means "which
-        // department they chair" (see FacultyDepartmentModel::
-        // syncPrimaryToUser()'s docblock) — the direct-owner half of
-        // SchedulingAuthorization::authorizedSubDeptIds()'s own two sources.
-        // department_schedulers is that method's other half: an explicit
-        // delegation onto a department beyond the one a user directly owns.
-        $directChairIds = db_connect()->table('users')
-            ->select('id')
-            ->where('sub_department_id', $deptId)
-            ->where('deleted_at', null)
-            ->get()
-            ->getResultArray();
-
-        $delegatedChairIds = db_connect()->table('department_schedulers')
-            ->select('user_id as id')
-            ->where('department_id', $deptId)
-            ->get()
-            ->getResultArray();
-
-        $chairUserIds = array_merge($directChairIds, $delegatedChairIds);
-
         helper('url');
         $notifications = new NotificationModel();
 
-        foreach (array_unique(array_column($chairUserIds, 'id')) as $chairUserId) {
-            $notifications->notify(
-                (int) $chairUserId,
-                'enlistment.exception_requested',
-                'A student submitted an enlistment exception request for ' . $academicYear . '.',
-                site_url('chairperson/exception-requests')
-            );
+        if ($type === 'prerequisite') {
+            // users.sub_department_id on a chairperson account means "which
+            // department they chair" (see FacultyDepartmentModel::
+            // syncPrimaryToUser()'s docblock) — the direct-owner half of
+            // SchedulingAuthorization::authorizedSubDeptIds()'s own two
+            // sources. department_schedulers is that method's other half:
+            // an explicit delegation onto a department beyond the one a
+            // user directly owns.
+            $directIds = db_connect()->table('users')
+                ->select('id')
+                ->where('sub_department_id', $deptId)
+                ->where('deleted_at', null)
+                ->get()
+                ->getResultArray();
+
+            $delegatedIds = db_connect()->table('department_schedulers')
+                ->select('user_id as id')
+                ->where('department_id', $deptId)
+                ->get()
+                ->getResultArray();
+
+            $message = 'A student submitted a prerequisite exception request for ' . $academicYear . '.';
+            $url     = site_url('chairperson/exception-requests');
+        } else {
+            $college = db_connect()->table('departments')->select('college_id')->where('dept_id', $deptId)->get()->getRowArray();
+
+            if ($college === null || $college['college_id'] === null) {
+                return;
+            }
+
+            $collegeId = (int) $college['college_id'];
+
+            // users.department_id on a dean account means "which college
+            // they dean" (CollegeModel::collegeOfUser()'s own docblock) —
+            // the direct-owner half of authorizedDepartmentIds()'s two
+            // sources; department_deans is the delegated half.
+            $directIds = db_connect()->table('users u')
+                ->select('u.id')
+                ->join('auth_groups_users g', 'g.user_id = u.id')
+                ->where('u.department_id', $collegeId)
+                ->where('g.group', 'dean')
+                ->where('u.deleted_at', null)
+                ->get()
+                ->getResultArray();
+
+            $delegatedIds = db_connect()->table('department_deans')
+                ->select('user_id as id')
+                ->where('college_id', $collegeId)
+                ->get()
+                ->getResultArray();
+
+            $message = 'A student submitted a unit overload request for ' . $academicYear . '.';
+            $url     = site_url('dean/exception-requests');
+        }
+
+        $deciderIds = array_merge($directIds, $delegatedIds);
+
+        foreach (array_unique(array_column($deciderIds, 'id')) as $deciderId) {
+            $notifications->notify((int) $deciderId, 'enlistment.exception_requested', $message, $url);
         }
     }
 }

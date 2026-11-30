@@ -81,7 +81,9 @@ class ChairpersonBadgeCounts
             return 0;
         }
 
-        return count((new EnlistmentExceptionRequestModel())->pendingForStudents(array_map('intval', $studentIds)));
+        // Only 'prerequisite' requests count here — 'overload' requests
+        // are routed to the Dean queue instead.
+        return count((new EnlistmentExceptionRequestModel())->pendingForStudents(array_map('intval', $studentIds), 'prerequisite'));
     }
 
     /**

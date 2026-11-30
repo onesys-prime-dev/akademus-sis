@@ -293,6 +293,7 @@ $routes->group('registrar', ['filter' => 'group:registrar'], function ($routes) 
     $routes->get('grade-change-requests/search', 'Registrar\GradeChangeRequestController::search');
     $routes->post('grade-change-requests/issue', 'Registrar\GradeChangeRequestController::issue');
     $routes->post('grade-change-requests/final-approve', 'Registrar\GradeChangeRequestController::finalApprove');
+    $routes->post('grade-change-requests/process-expired-incompletes', 'Registrar\GradeChangeRequestController::processExpiredIncompletes');
 
     // academic calendar (same controller/permission as the admin console)
     $academicCalendarRoutes($routes);
@@ -423,6 +424,11 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
     $routes->post('college/departments/(:num)/store-chair', 'Dean\CollegeController::storeChair/$1');
     $routes->post('college/departments/(:num)/chair/(:num)/remove', 'Dean\CollegeController::removeChair/$1/$2');
 
+    // student-initiated unit overload exception request queue (college-level decision)
+    $routes->get('exception-requests'        , 'Dean\ExceptionRequestController::index');
+    $routes->post('exception-requests/approve', 'Dean\ExceptionRequestController::approve');
+    $routes->post('exception-requests/deny'   , 'Dean\ExceptionRequestController::deny');
+
     // grade approvals — second stage of the chain (chair_recommended ->
     // dean_noted), scoped to this dean's authorized colleges.
     $routes->get('grade-approvals', 'Dean\GradeApprovalController::index');
@@ -484,6 +490,8 @@ $routes->group('faculty', ['filter' => 'group:faculty'], function ($routes) {
     $routes->post('grading/save', 'Faculty\GradingController::saveDraft');
     $routes->post('grading/submit', 'Faculty\GradingController::submit');
     $routes->post('grading/request-change', 'Faculty\GradingController::requestChange');
+    $routes->post('grading/request-inc-completion', 'Faculty\GradingController::requestIncCompletion');
+    $routes->get('grading/class/export', 'Faculty\GradingController::exportClassList');
     $routes->get('grading/change-requests', 'Faculty\GradingController::changeRequests');
     $routes->post('grading/change-requests/submit', 'Faculty\GradingController::submitChangeResponse');
 });

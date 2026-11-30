@@ -79,7 +79,7 @@ return [
         ]],
         'exception-requests'      => ['label' => 'Exception Requests',     'icon' => 'rule_folder',        'url' => 'chairperson/exception-requests', 'badge' => $badges['exception-requests'] ?? 0, 'help' => [
             'title' => 'Exception Requests',
-            'text'  => "Overload and prerequisite exception requests students submitted themselves during enlistment. Approving a prerequisite request grants the same waiver you'd otherwise grant manually on Student Progress; approving an overload request lifts the unit cap for that student this term.",
+            'text'  => "Prerequisite exception requests students submitted themselves during enlistment — approving one grants the same waiver you'd otherwise grant manually on Student Progress. Unit overload requests go to the Dean instead, as a college-level decision.",
         ]],
     ],
 ];

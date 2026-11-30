@@ -17,6 +17,7 @@ class GradeChangeRequestModel extends Model
 
     protected $allowedFields = [
         'grade_id',
+        'request_type',
         'requested_by',
         'current_value',
         'requested_value',
@@ -179,6 +180,81 @@ class GradeChangeRequestModel extends Model
     }
 
     /**
+     * Faculty self-initiates an INC completion submission once a student
+     * finishes the missing requirements — unlike an ordinary correction,
+     * this does NOT wait for the registrar's issueForm() (step 1): an INC
+     * completion is routine, expected work for the faculty of record, not a
+     * rare registrar-opened correction window. Lands straight at step 2
+     * (FACULTY_SUBMITTED) with request_type = 'inc_completion', then
+     * travels through the exact same chair -> dean -> registrar chain as
+     * any other request.
+     *
+     * @param list<\CodeIgniter\HTTP\Files\UploadedFile> $files
+     */
+    public function requestIncCompletion(int $gradeId, string $requestedValue, string $reason, int $facultyId, array $files = []): array
+    {
+        $grade = (new GradeModel())->find($gradeId);
+
+        if ($grade === null) {
+            return ['ok' => false, 'error' => 'Grade not found.'];
+        }
+
+        if ($grade['status'] !== 'locked' || $grade['grade_value'] !== GradeModel::INCOMPLETE_VALUE || $grade['inc_status'] !== 'pending') {
+            return ['ok' => false, 'error' => 'This grade is not a pending INCOMPLETE eligible for completion.'];
+        }
+
+        if ((int) $grade['faculty_id'] !== $facultyId) {
+            return ['ok' => false, 'error' => 'You are not the faculty of record for this grade.'];
+        }
+
+        if ($this->hasOpenRequest($gradeId)) {
+            return ['ok' => false, 'error' => 'A request is already pending for this grade.'];
+        }
+
+        $scale          = (new GradingScaleModel())->find((int) $grade['grading_scale_id']);
+        $requestedValue = trim($requestedValue);
+
+        if ($scale === null || ! GradeScaleEvaluator::isValidValue($scale, $requestedValue)) {
+            return ['ok' => false, 'error' => "\"{$requestedValue}\" is not a valid value for this grade's scale."];
+        }
+
+        $this->insert([
+            'grade_id'        => $gradeId,
+            'request_type'    => 'inc_completion',
+            'requested_by'    => $facultyId,
+            'current_value'   => $grade['grade_value'],
+            'requested_value' => $requestedValue,
+            'reason'          => trim($reason),
+            'status'          => 'faculty_submitted',
+        ]);
+
+        $requestId = $this->getInsertID();
+
+        $attachments = new GradeChangeAttachmentModel();
+
+        foreach ($files as $file) {
+            if ($file !== null && $file->isValid()) {
+                $attachments->storeUploaded($requestId, $file, $facultyId);
+            }
+        }
+
+        (new AuditLogModel())->record(
+            'grade_change_request.inc_completion_submitted',
+            'grade_change_request',
+            $requestId,
+            ['inc_status' => 'pending'],
+            ['requested_value' => $requestedValue],
+            trim($reason),
+            $facultyId,
+            'faculty'
+        );
+
+        $this->notifyOwningChairs((int) $grade['section_id'], 'grade_change_request.faculty_submitted', "An INC completion for {$grade['subject_code']} is awaiting your recommendation.");
+
+        return ['ok' => true, 'request_id' => $requestId];
+    }
+
+    /**
      * Chairperson's step — faculty_submitted -> chair_recommended (or
      * rejected). Step 3 (CHAIR_RECOMMENDED).
      */
@@ -225,10 +301,16 @@ class GradeChangeRequestModel extends Model
             return ['ok' => false, 'error' => 'The underlying grade no longer exists.'];
         }
 
+        $isIncCompletion = ($request['request_type'] ?? 'correction') === 'inc_completion';
+
         $db = $this->db;
         $db->transStart();
 
-        $gradeModel->applyApprovedChange((int) $grade['grade_id'], $request['requested_value']);
+        if ($isIncCompletion) {
+            $gradeModel->completeIncomplete((int) $grade['grade_id'], $request['requested_value'], $registrarId);
+        } else {
+            $gradeModel->applyApprovedChange((int) $grade['grade_id'], $request['requested_value']);
+        }
 
         $this->update($requestId, [
             'status'             => 'registrar_final_approved',
@@ -256,7 +338,7 @@ class GradeChangeRequestModel extends Model
         );
 
         $auditLog->record(
-            'grade.value_corrected',
+            $isIncCompletion ? 'grade.inc_completed' : 'grade.value_corrected',
             'grade',
             $grade['grade_id'],
             ['grade_value' => $grade['grade_value']],
@@ -271,13 +353,17 @@ class GradeChangeRequestModel extends Model
         $notifications->notify(
             (int) $request['requested_by'],
             'grade_change_approved',
-            "Your grade correction for {$grade['subject_code']} was approved and applied.",
+            $isIncCompletion
+                ? "Your INC completion for {$grade['subject_code']} was approved and applied."
+                : "Your grade correction for {$grade['subject_code']} was approved and applied.",
             site_url('faculty/dashboard')
         );
         $notifications->notify(
             (int) $grade['user_id'],
             'grade_posted',
-            "Your grade for {$grade['subject_code']} ({$grade['academic_year']}) has been corrected.",
+            $isIncCompletion
+                ? "Your INCOMPLETE grade for {$grade['subject_code']} ({$grade['academic_year']}) has been completed."
+                : "Your grade for {$grade['subject_code']} ({$grade['academic_year']}) has been corrected.",
             site_url('student/grades')
         );
 

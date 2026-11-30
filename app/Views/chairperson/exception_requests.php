@@ -20,7 +20,7 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
         <div>
             <span class="sp-eyebrow">ENLISTMENT</span>
             <h1>Exception Requests</h1>
-            <p>Overload and prerequisite exception requests your authorized programs' students submitted themselves.</p>
+            <p>Prerequisite exception requests your authorized programs' students submitted themselves. Unit overload requests go to the Dean instead — a college-level decision.</p>
         </div>
     </header>
 

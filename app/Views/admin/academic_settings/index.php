@@ -70,6 +70,56 @@
             </select>
         </div>
 
+        <div class="ac-field">
+            <label for="inc_completion_months">INCOMPLETE Completion Window (months)</label>
+            <input type="number" step="1" id="inc_completion_months" name="inc_completion_months" class="ac-input" value="<?= old('inc_completion_months', $incCompletionMonths) ?>">
+        </div>
+
+        <h3 style="margin:20px 0 4px;">Prelim / Midterm / Final Weights <small style="font-weight:400; color:var(--color-text-secondary);">(must total 1.00)</small></h3>
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+            <div class="ac-field">
+                <label for="weight_prelim">Prelim</label>
+                <input type="number" step="0.01" id="weight_prelim" name="weight_prelim" class="ac-input" value="<?= old('weight_prelim', $gradingWeights['prelim']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="weight_midterm">Midterm</label>
+                <input type="number" step="0.01" id="weight_midterm" name="weight_midterm" class="ac-input" value="<?= old('weight_midterm', $gradingWeights['midterm']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="weight_final">Final</label>
+                <input type="number" step="0.01" id="weight_final" name="weight_final" class="ac-input" value="<?= old('weight_final', $gradingWeights['final']) ?>">
+            </div>
+        </div>
+
+        <h3 style="margin:20px 0 4px;">Academic Standing Thresholds</h3>
+        <p class="ac-page-header__sub" style="margin:0 0 10px;">GWA direction follows the active grading scale (lower-is-better or higher-is-better) automatically.</p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div class="ac-field">
+                <label for="deans_list_gwa">Dean's List GWA (at least this good)</label>
+                <input type="number" step="0.01" id="deans_list_gwa" name="deans_list_gwa" class="ac-input" value="<?= old('deans_list_gwa', $standing['deans_list_gwa']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="good_standing_gwa">Good Standing GWA (reference only)</label>
+                <input type="number" step="0.01" id="good_standing_gwa" name="good_standing_gwa" class="ac-input" value="<?= old('good_standing_gwa', $standing['good_standing_gwa']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="probation_gwa">Probation GWA (at or beyond this)</label>
+                <input type="number" step="0.01" id="probation_gwa" name="probation_gwa" class="ac-input" value="<?= old('probation_gwa', $standing['probation_gwa']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="dismissal_gwa">Dismissal GWA (at or beyond this)</label>
+                <input type="number" step="0.01" id="dismissal_gwa" name="dismissal_gwa" class="ac-input" value="<?= old('dismissal_gwa', $standing['dismissal_gwa']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="probation_failed_units">Probation — failed units this term</label>
+                <input type="number" step="1" id="probation_failed_units" name="probation_failed_units" class="ac-input" value="<?= old('probation_failed_units', $standing['probation_failed_units']) ?>">
+            </div>
+            <div class="ac-field">
+                <label for="dismissal_failed_units">Dismissal — cumulative failed units</label>
+                <input type="number" step="1" id="dismissal_failed_units" name="dismissal_failed_units" class="ac-input" value="<?= old('dismissal_failed_units', $standing['dismissal_failed_units']) ?>">
+            </div>
+        </div>
+
         <div style="margin-top:8px;">
             <button type="submit" class="ac-btn ac-btn-primary">Save Rules</button>
         </div>

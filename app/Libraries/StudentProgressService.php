@@ -4,6 +4,7 @@ namespace App\Libraries;
 
 use App\Models\AcademicYearModel;
 use App\Models\EnrollmentModel;
+use App\Models\GradeModel;
 use App\Models\GradingScaleModel;
 use App\Models\StudentModel;
 use App\Models\SubjectModel;
@@ -330,7 +331,7 @@ class StudentProgressService
         }
 
         $rows = db_connect()->table('grades')
-            ->select('user_id, subject_code, grade_value, is_passing, grading_scale_id, locked_at')
+            ->select('user_id, subject_code, grade_value, is_passing, grading_scale_id, inc_status, inc_deadline, locked_at')
             ->whereIn('user_id', $userIds)
             ->where('status', 'locked')
             ->orderBy('locked_at', 'ASC')
@@ -352,6 +353,8 @@ class StudentProgressService
                 'grade_value'      => $row['grade_value'],
                 'is_passing'       => $row['is_passing'] === null ? null : (bool) $row['is_passing'],
                 'grading_scale_id' => $row['grading_scale_id'] !== null ? (int) $row['grading_scale_id'] : null,
+                'inc_status'       => $row['inc_status'],
+                'inc_deadline'     => $row['inc_deadline'],
             ];
         }
 
@@ -454,7 +457,13 @@ class StudentProgressService
                 $gradeValue = $attemptGrade['grade_value'];
                 $scaleType = $attemptGrade['grading_scale_id'] !== null ? ($scaleTypeById[$attemptGrade['grading_scale_id']] ?? null) : null;
 
-                if ($attemptGrade['is_passing'] === false) {
+                if ($gradeValue === GradeModel::INCOMPLETE_VALUE && $attemptGrade['inc_status'] === 'pending') {
+                    // Expired INC already has is_passing=false (set by
+                    // GradeModel::expireOverdueIncompletes()), so it falls
+                    // through to the 'failed' branch below instead — only a
+                    // STILL-PENDING incomplete gets its own status here.
+                    $status = 'incomplete';
+                } elseif ($attemptGrade['is_passing'] === false) {
                     $status = 'failed';
 
                     if ($scaleType !== null && $scaleType !== 'letter' && is_numeric($gradeValue)) {
@@ -469,12 +478,13 @@ class StudentProgressService
             }
 
             $terms[$req['year_level']][$req['semester']][] = [
-                'code'        => $req['subject_code'],
-                'title'       => $req['subject_name'],
-                'units'       => $units,
-                'status'      => $status,
-                'grade_value' => $gradeValue,
-                'via'         => $passingVia !== null && $passingVia !== $req['subject_code'] ? $passingVia : null,
+                'code'         => $req['subject_code'],
+                'title'        => $req['subject_name'],
+                'units'        => $units,
+                'status'       => $status,
+                'grade_value'  => $gradeValue,
+                'inc_deadline' => $status === 'incomplete' ? ($attemptGrade['inc_deadline'] ?? null) : null,
+                'via'          => $passingVia !== null && $passingVia !== $req['subject_code'] ? $passingVia : null,
             ];
         }
 

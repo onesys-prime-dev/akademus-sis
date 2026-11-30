@@ -33,9 +33,10 @@ foreach ($byYear as $term => $rows) {
             'year_level' => $g['year_level'],
             'section'    => $g['section'],
             'instructor' => $g['instructor'] ?: 'TBA',
-            'grade'      => $g['grade_value'],
-            'remarks'    => $g['remarks'],
-            'is_passing' => $g['is_passing'],
+            'grade'        => $g['grade_value'],
+            'remarks'      => $g['remarks'],
+            'is_passing'   => $g['is_passing'],
+            'inc_deadline' => $g['grade_value'] === 'INC' ? ($g['inc_deadline'] ?? null) : null,
         ], $rows),
     ];
 }

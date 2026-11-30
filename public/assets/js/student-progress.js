@@ -34,7 +34,9 @@
 
     var currentStudentId = null;
 
-    function render(student, progress, academicYear, overrides) {
+    var STANDING_CLASS = { deans_list: 'sp-pill--ready', good_standing: 'sp-pill--ready', probation: 'sp-pill--warn', dismissal: 'sp-pill--fail' };
+
+    function render(student, progress, academicYear, overrides, standing) {
         var fullName = (student.last_name || '') + ', ' + (student.first_name || '');
         nameEl.textContent = fullName;
         metaEl.textContent = [student.student_number, student.program_name, student.curriculum_code].filter(Boolean).join(' · ');
@@ -50,6 +52,13 @@
         html += '<div class="sp-progress-bar sp-progress-bar--lg"><span style="width:' + (pct || 0) + '%"></span></div>';
         html += '<p>' + escapeHtml(pctLabel) + (pct !== null ? ' (' + progress.completed_units + ' / ' + progress.total_units + ' units)' : '') + '</p>';
         html += '</div>';
+
+        if (standing) {
+            html += '<div class="sp-detail-progress">';
+            html += '<span class="sp-pill ' + (STANDING_CLASS[standing.standing] || '') + '">' + escapeHtml(standing.label) + '</span>';
+            html += ' <small>' + escapeHtml(standing.reason) + '</small>';
+            html += '</div>';
+        }
 
         html += '<section class="sp-detail-section"><h3>Failed <span>' + progress.failed.length + '</span></h3>' +
             subjectList(progress.failed, 'No failed subjects.', function (i) { return '<span class="sp-pill sp-pill--fail">' + escapeHtml(i.grade_value) + '</span>'; }) + '</section>';
@@ -101,7 +110,7 @@
                     bodyEl.innerHTML = '<p class="sp-list-empty">' + escapeHtml(data.error || 'Could not load this student.') + '</p>';
                     return;
                 }
-                render(data.student, data.progress, data.academicYear, data.overrides);
+                render(data.student, data.progress, data.academicYear, data.overrides, data.standing);
             });
     }
 

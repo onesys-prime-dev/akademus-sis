@@ -88,9 +88,14 @@ class ExceptionRequestController extends BaseController
             return [];
         }
 
+        // Only 'prerequisite' requests — 'overload' requests are a
+        // college-level decision routed to the Dean queue instead (see
+        // Dean\ExceptionRequestController, and EnlistmentExceptionRequestModel
+        // ::notifyDecidersFor()'s own type-based routing).
         $requests = (new EnlistmentExceptionRequestModel())
             ->whereIn('student_id', array_map('intval', $studentIds))
             ->where('status', 'pending')
+            ->where('type', 'prerequisite')
             ->orderBy('created_at', 'ASC')
             ->findAll();
 

@@ -34,6 +34,25 @@
     </div>
 </div>
 
+<h3>Overdue Incompletes</h3>
+<?php if ($overdueIncompletes === []): ?>
+    <div class="ga-card ga-empty"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><div><h3>None overdue</h3><p>Every pending INCOMPLETE is still within its completion deadline.</p></div></div>
+<?php else: ?>
+    <div class="ga-card">
+        <p class="panel-sub">These INCOMPLETE grades are past their completion deadline and have not been resolved. Processing converts each to a failing mark (grade_value stays "INC" for the record; is_passing flips to false).</p>
+        <?php foreach ($overdueIncompletes as $inc): ?>
+            <div class="req-card">
+                <h3><?= esc($inc['subject_code']) ?> &middot; <?= esc($inc['student_username']) ?></h3>
+                <div class="req-meta"><?= esc($inc['program']) ?> &middot; <?= esc($inc['year_level']) ?> &middot; Section <?= esc($inc['section']) ?> &middot; <?= esc($inc['academic_year']) ?> &middot; Deadline was <?= esc($inc['inc_deadline']) ?></div>
+            </div>
+        <?php endforeach ?>
+        <form method="post" action="<?= site_url('registrar/grade-change-requests/process-expired-incompletes') ?>" onsubmit="return confirm('Convert all <?= count($overdueIncompletes) ?> overdue INCOMPLETE grade(s) to failing? This cannot be undone here.');">
+            <?= csrf_field() ?>
+            <button type="submit" class="ga-button ga-button--primary">Process All Overdue (<?= count($overdueIncompletes) ?>)</button>
+        </form>
+    </div>
+<?php endif ?>
+
 <h3>Awaiting Final Approval</h3>
 <?php if ($requests === []): ?>
     <div class="ga-card ga-empty"><span class="material-symbols-outlined" aria-hidden="true">task_alt</span><div><h3>Nothing to approve</h3><p>Correction requests the dean recommends will appear here.</p></div></div>

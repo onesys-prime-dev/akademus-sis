@@ -43,6 +43,10 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
         <p class="panel-sub">This class is merged with other sections into one shared roster (<?= count($roster) ?> students).</p>
     <?php endif ?>
 
+    <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+        <a class="btn btn-secondary" href="<?= site_url('faculty/grading/class/export') ?>?<?= http_build_query($context) ?>" target="_blank">Export Class List (CSV)</a>
+    </div>
+
     <?php if (empty($roster)): ?>
         <div class="empty-state">
             <div class="material-symbols-outlined">group_off</div>
@@ -67,7 +71,10 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
             <thead>
                 <tr>
                     <th>Student</th>
-                    <th>Grade</th>
+                    <th>Prelim</th>
+                    <th>Midterm</th>
+                    <th>Final</th>
+                    <th>Final Grade</th>
                     <th>Remarks</th>
                     <th>Status</th>
                     <th></th>
@@ -79,20 +86,26 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
                         $g         = $row['grade'];
                         $editable  = $g === null || $g['status'] === 'draft';
                         $isLocked  = $g !== null && $g['status'] === 'locked';
+                        $isIncPending = $isLocked && ($g['grade_value'] ?? null) === 'INC' && ($g['inc_status'] ?? null) === 'pending';
                         $history   = $row['change_requests'];
                         $pending   = null;
-                        foreach ($history as $h) { if ($h['status'] === 'pending') { $pending = $h; break; } }
+                        foreach ($history as $h) { if (in_array($h['status'], ['pending', 'registrar_form_issued', 'faculty_submitted', 'chair_recommended', 'dean_recommended'], true)) { $pending = $h; break; } }
                     ?>
                     <tr data-enrollment-id="<?= esc($row['enrollment_id']) ?>">
                         <td><?= esc($row['username']) ?></td>
+                        <td><input type="text" class="prelim-input" aria-label="Prelim for <?= esc($row['username']) ?>" value="<?= $g !== null ? esc($g['prelim_value'] ?? '') : '' ?>" <?= $editable ? '' : 'disabled' ?>></td>
+                        <td><input type="text" class="midterm-input" aria-label="Midterm for <?= esc($row['username']) ?>" value="<?= $g !== null ? esc($g['midterm_value'] ?? '') : '' ?>" <?= $editable ? '' : 'disabled' ?>></td>
+                        <td><input type="text" class="final-input" aria-label="Final term grade for <?= esc($row['username']) ?>" value="<?= $g !== null ? esc($g['final_value'] ?? '') : '' ?>" <?= $editable ? '' : 'disabled' ?>></td>
                         <td>
-                            <input type="text" class="grade-input" aria-label="Grade for <?= esc($row['username']) ?>" value="<?= $g !== null ? esc($g['grade_value']) : '' ?>" <?= $editable ? '' : 'disabled' ?>>
+                            <input type="text" class="grade-input" aria-label="Final grade for <?= esc($row['username']) ?>" placeholder="e.g. INC" value="<?= $g !== null ? esc($g['grade_value']) : '' ?>" <?= $editable ? '' : 'disabled' ?>>
                         </td>
                         <td>
                             <input type="text" class="remarks-input" aria-label="Remarks for <?= esc($row['username']) ?>" value="<?= $g !== null ? esc($g['remarks']) : '' ?>" <?= $editable ? '' : 'disabled' ?>>
                         </td>
                         <td>
-                            <?php if ($pending !== null): ?>
+                            <?php if ($isIncPending): ?>
+                                <span class="status-pill pending">Incomplete — complete by <?= esc($g['inc_deadline']) ?></span>
+                            <?php elseif ($pending !== null): ?>
                                 <span class="status-pill pending">Change requested</span>
                             <?php elseif ($g !== null): ?>
                                 <span class="status-pill <?= esc($g['status']) ?>"><?= esc(ucfirst(str_replace('_', ' ', $g['status']))) ?></span>
@@ -111,7 +124,9 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
                             <?php endif ?>
                         </td>
                         <td>
-                            <?php if ($isLocked): ?>
+                            <?php if ($isIncPending): ?>
+                                <button type="button" class="btn btn-secondary" <?= $pending !== null ? 'disabled title="A request is already pending for this grade."' : '' ?> onclick="openIncCompletion(<?= esc($g['grade_id']) ?>, '<?= esc($row['username'], 'js') ?>')"><?= $pending !== null ? 'Request pending' : 'Complete INC' ?></button>
+                            <?php elseif ($isLocked): ?>
                                 <button type="button" class="btn btn-secondary" <?= $pending !== null ? 'disabled title="A change request is already pending for this grade."' : '' ?> onclick="openRequestChange(<?= esc($g['grade_id']) ?>, '<?= esc($row['username'], 'js') ?>', '<?= esc($g['grade_value'], 'js') ?>', this)"><?= $pending !== null ? 'Request pending' : 'Request Change' ?></button>
                             <?php endif ?>
                         </td>
@@ -119,6 +134,7 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
                 <?php endforeach ?>
             </tbody>
         </table>
+        <p class="panel-sub" style="margin-top:10px;">Fill in Prelim/Midterm/Final to auto-compute the Final Grade, or enter it directly. Enter <strong>INC</strong> in Final Grade to mark a student Incomplete.</p>
 
         <?php if ($classSubmitted): ?>
             <p class="panel-sub" style="margin-top:16px;">This class has already been submitted and is no longer editable here. A grade only becomes correctable again after it's locked — use "Request Change" above once it is.</p>
@@ -130,6 +146,36 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
         <?php endif ?>
     <?php endif ?>
 </div>
+
+<dialog class="ga-dialog" id="incCompletionDialog" aria-labelledby="incTitle">
+    <form id="incCompletionForm" method="post" action="<?= site_url('faculty/grading/request-inc-completion') ?>" enctype="multipart/form-data">
+        <?= csrf_field() ?>
+        <input type="hidden" name="grade_id" id="incGradeId">
+        <header class="ga-dialog-header">
+            <h2 id="incTitle">Complete an Incomplete</h2>
+            <p>Goes to your chairperson, then the dean, then the registrar for final approval — same chain as any other grade correction.</p>
+        </header>
+        <div class="ga-dialog-body">
+            <div class="ga-dialog-summary"><strong id="incStudent"></strong></div>
+            <div class="ga-field">
+                <label for="incValue">Completion grade</label>
+                <input type="text" id="incValue" name="requested_value" required autocomplete="off">
+            </div>
+            <div class="ga-field">
+                <label for="incReason">Reason <span>Required</span></label>
+                <textarea id="incReason" name="reason" rows="3" required placeholder="Requirements completed, when, etc."></textarea>
+            </div>
+            <div class="ga-field">
+                <label for="incAttachments">Supporting documents (optional)</label>
+                <input type="file" id="incAttachments" name="attachments[]" multiple>
+            </div>
+        </div>
+        <footer class="ga-dialog-footer">
+            <button type="button" class="ga-button" id="incCancel">Cancel</button>
+            <button type="submit" class="ga-button ga-button--primary">Submit</button>
+        </footer>
+    </form>
+</dialog>
 
 <dialog class="ga-dialog" id="gaRequestDialog" aria-labelledby="gaReqTitle" aria-describedby="gaReqDesc">
     <form id="gaRequestForm">
@@ -190,8 +236,38 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
             enrollment_id: parseInt(row.dataset.enrollmentId, 10),
             value: row.querySelector('.grade-input').value.trim(),
             remarks: row.querySelector('.remarks-input').value.trim(),
+            prelim: row.querySelector('.prelim-input')?.value.trim() || '',
+            midterm: row.querySelector('.midterm-input')?.value.trim() || '',
+            final: row.querySelector('.final-input')?.value.trim() || '',
         }));
     }
+
+    // Auto-compute the Final Grade whenever all three components are filled,
+    // using the same weights GradeModel::saveOne() applies server-side —
+    // purely a live preview; the server always recomputes/re-validates on
+    // save, so this never needs to match exactly.
+    const GRADING_WEIGHTS = <?= json_encode($gradingWeights ?? ['prelim' => 0.30, 'midterm' => 0.30, 'final' => 0.40]) ?>;
+
+    document.querySelectorAll('tr[data-enrollment-id]').forEach((row) => {
+        const prelimInput  = row.querySelector('.prelim-input');
+        const midtermInput = row.querySelector('.midterm-input');
+        const finalInput   = row.querySelector('.final-input');
+        const gradeInput   = row.querySelector('.grade-input');
+
+        if (!prelimInput || !midtermInput || !finalInput) return;
+
+        const recompute = () => {
+            const p = parseFloat(prelimInput.value);
+            const m = parseFloat(midtermInput.value);
+            const f = parseFloat(finalInput.value);
+
+            if (!isNaN(p) && !isNaN(m) && !isNaN(f)) {
+                gradeInput.value = ((p * GRADING_WEIGHTS.prelim) + (m * GRADING_WEIGHTS.midterm) + (f * GRADING_WEIGHTS.final)).toFixed(2);
+            }
+        };
+
+        [prelimInput, midtermInput, finalInput].forEach((el) => el.addEventListener('input', recompute));
+    });
 
     async function saveDraft() {
         const result = await postJSON('<?= site_url('faculty/grading/save') ?>', { ...CONTEXT, grades: collectGrades() });
@@ -220,6 +296,18 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
         showFeedback('Submitted for chairperson approval.', false);
         setTimeout(() => location.reload(), 800);
     }
+
+    const incDialog = document.getElementById('incCompletionDialog');
+
+    function openIncCompletion(gradeId, studentName) {
+        document.getElementById('incGradeId').value = gradeId;
+        document.getElementById('incStudent').textContent = studentName;
+        document.getElementById('incValue').value = '';
+        document.getElementById('incReason').value = '';
+        incDialog.showModal();
+    }
+
+    document.getElementById('incCancel').addEventListener('click', () => incDialog.close());
 
     const reqDialog  = document.getElementById('gaRequestDialog');
     const reqForm    = document.getElementById('gaRequestForm');
