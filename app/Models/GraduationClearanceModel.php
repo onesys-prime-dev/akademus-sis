@@ -58,6 +58,7 @@ class GraduationClearanceModel extends Model
 
         $clearanceId = $this->getInsertID();
         $itemModel   = new GraduationClearanceItemModel();
+        $officeRoles = [];
 
         foreach ($requirements as $requirement) {
             $itemModel->insert([
@@ -65,6 +66,7 @@ class GraduationClearanceModel extends Model
                 'requirement_id' => $requirement['id'],
                 'status'         => 'pending',
             ]);
+            $officeRoles[] = $requirement['office_role'];
         }
 
         $db->transComplete();
@@ -83,6 +85,8 @@ class GraduationClearanceModel extends Model
             $initiatedBy,
             'registrar'
         );
+
+        $this->notifyOffices(array_unique($officeRoles), $studentId);
 
         return ['ok' => true, 'clearance_id' => $clearanceId];
     }
@@ -109,7 +113,7 @@ class GraduationClearanceModel extends Model
     {
         $itemModel = new GraduationClearanceItemModel();
         $item      = $this->db->table('graduation_clearance_items i')
-            ->select('i.*, r.office_role')
+            ->select('i.*, r.office_role, r.name AS requirement_name')
             ->join('clearance_requirements r', 'r.id = i.requirement_id')
             ->where('i.id', $itemId)
             ->where('i.clearance_id', $clearanceId)
@@ -145,6 +149,8 @@ class GraduationClearanceModel extends Model
         if ($decision === 'denied') {
             $this->update($clearanceId, ['status' => 'denied']);
         }
+
+        $this->notifyStudentOfItemDecision($clearanceId, $item['requirement_name'], $decision, $remarks);
 
         return ['ok' => true];
     }
@@ -258,6 +264,25 @@ class GraduationClearanceModel extends Model
     }
 
     /**
+     * The student's own most recent clearance case (any status) + its
+     * items, newest first — backs the student-facing read-only status
+     * page (Student\ClearanceController::index()). Previously there was no
+     * way for a student to see this at all.
+     *
+     * @return array{case: ?array, items: list<array>}
+     */
+    public function latestForStudent(int $studentId): array
+    {
+        $case = $this->where('student_id', $studentId)->orderBy('created_at', 'DESC')->first();
+
+        if ($case === null) {
+            return ['case' => null, 'items' => []];
+        }
+
+        return $this->withItems((int) $case['id']);
+    }
+
+    /**
      * @return array{case: ?array, items: list<array>}
      */
     public function withItems(int $clearanceId): array
@@ -283,5 +308,85 @@ class GraduationClearanceModel extends Model
             ->getResultArray();
 
         return ['case' => $case, 'items' => $items];
+    }
+
+    /**
+     * Notifies the student the instant one item is decided — previously
+     * the only way to learn anything was reopening a clearance-status page
+     * (which, before this fix, didn't even exist — see
+     * Student\ClearanceController::index()). Finalization itself is
+     * already notified separately via StudentModel::changeStatus()'s own
+     * 'status_changed' notification once every item clears.
+     */
+    private function notifyStudentOfItemDecision(int $clearanceId, string $requirementName, string $decision, ?string $remarks): void
+    {
+        $clearance = $this->find($clearanceId);
+
+        if ($clearance === null) {
+            return;
+        }
+
+        $userId = $this->db->table('students')->select('user_id')->where('student_id', $clearance['student_id'])->get()->getRowArray()['user_id'] ?? null;
+
+        if ($userId === null) {
+            return;
+        }
+
+        $message = $decision === 'cleared'
+            ? "{$requirementName} clearance has been cleared."
+            : "{$requirementName} clearance was denied" . ($remarks ? ": {$remarks}" : '.');
+
+        helper('url');
+        (new NotificationModel())->notify(
+            (int) $userId,
+            'clearance_item_' . $decision,
+            $message,
+            site_url('student/clearance')
+        );
+    }
+
+    /**
+     * Notifies every office with a stake in a newly-opened clearance case —
+     * previously only Finance ('accounting') had its own clearance queue at
+     * all, and even it was never told a case had opened; they had to
+     * periodically reopen the queue themselves. Mirrors
+     * ClearanceAuthorization's own office-role-to-group mapping: 'accounting'
+     * is Finance's; every other role falls to Registrar, who — being the
+     * one initiating this in every current workflow — doesn't need telling
+     * about their own action, so only 'accounting' is notified here today.
+     *
+     * @param list<string> $officeRoles
+     */
+    private function notifyOffices(array $officeRoles, int $studentId): void
+    {
+        if (! in_array('accounting', $officeRoles, true)) {
+            return;
+        }
+
+        $student = $this->db->table('students s')
+            ->select('u.username')
+            ->join('users u', 'u.id = s.user_id')
+            ->where('s.student_id', $studentId)
+            ->get()
+            ->getRowArray();
+
+        $who = $student['username'] ?? 'A student';
+
+        $userIds = array_unique(array_column(
+            $this->db->table('auth_groups_users')->select('user_id')->where('group', 'finance')->get()->getResultArray(),
+            'user_id'
+        ));
+
+        helper('url');
+        $notifications = new NotificationModel();
+
+        foreach ($userIds as $userId) {
+            $notifications->notify(
+                (int) $userId,
+                'clearance_opened',
+                "{$who}'s graduation clearance case has been opened and needs your office's sign-off.",
+                site_url('finance/clearance')
+            );
+        }
     }
 }

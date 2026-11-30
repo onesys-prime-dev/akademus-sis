@@ -466,6 +466,8 @@ class SectionBalancer
      */
     private function createAutoSection(SectionModel $model, string $academicYear, string $program, string $yearLevel, array $existing): ?array
     {
+        $lastError = null;
+
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $name = $this->svc->generateNextSectionCode($yearLevel, $existing);
 
@@ -481,7 +483,12 @@ class SectionBalancer
                     'auto_balance'  => 1,
                 ]);
             } catch (\Throwable $e) {
-                $ok = false;
+                // A name collision with a concurrent request is expected and
+                // handled by the retry below, not logged per-attempt; only
+                // exhausting every attempt (logged after the loop) means
+                // something else is actually wrong.
+                $ok        = false;
+                $lastError = $e;
             }
 
             if ($ok !== false) {
@@ -489,6 +496,15 @@ class SectionBalancer
             }
 
             $existing[] = $name;
+        }
+
+        if ($lastError !== null) {
+            log_message('error', 'SectionBalancer::createAutoSection: gave up after 5 attempts for {program} {yearLevel} ({academicYear}) — {message}', [
+                'program'     => $program,
+                'yearLevel'   => $yearLevel,
+                'academicYear' => $academicYear,
+                'message'     => $lastError->getMessage(),
+            ]);
         }
 
         return null;

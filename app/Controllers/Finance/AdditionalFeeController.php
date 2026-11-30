@@ -5,6 +5,7 @@ namespace App\Controllers\Finance;
 use App\Controllers\BaseController;
 use App\Libraries\FinancePortal;
 use App\Models\AcademicYearModel;
+use App\Models\AuditLogModel;
 use App\Models\LedgerAdjustmentModel;
 use App\Models\NotificationModel;
 use App\Models\StudentAdditionalFeeModel;
@@ -137,6 +138,17 @@ class AdditionalFeeController extends BaseController
 
         (new TuitionAssessmentService())->recompute((int) $studentId, (string) $this->request->getPost('academic_year'));
 
+        (new AuditLogModel())->record(
+            'student_additional_fee.granted',
+            'student_additional_fee',
+            $result['id'] ?? null,
+            null,
+            ['student_id' => (int) $studentId, 'academic_year' => (string) $this->request->getPost('academic_year'), 'label' => (string) $this->request->getPost('label'), 'amount' => (float) $this->request->getPost('amount')],
+            $this->request->getPost('remarks') ?: null,
+            (int) auth()->id(),
+            'finance'
+        );
+
         (new NotificationModel())->notify(
             (int) $student['user_id'],
             'additional_fee_charged',
@@ -161,6 +173,17 @@ class AdditionalFeeController extends BaseController
         if (! $result['ok']) {
             return redirect()->back()->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'student_additional_fee.revoked',
+            'student_additional_fee',
+            (int) $id,
+            ['status' => 'active'],
+            ['status' => 'revoked'],
+            null,
+            (int) auth()->id(),
+            'finance'
+        );
 
         // revoke() above only flips student_additional_fees.status — it
         // doesn't touch the ledger. Without reversing the 'additional_fee'
@@ -266,6 +289,20 @@ class AdditionalFeeController extends BaseController
             $notifier->notify((int) $s['user_id'], 'additional_fee_charged', esc($label) . ' (₱' . number_format($amount, 2) . ') has been added to your tuition account.', site_url('student/tuition'));
             $applied++;
         }
+
+        // One summary entry for the whole batch rather than one per
+        // student — $batchKey already ties every individual
+        // student_additional_fees row from this action together.
+        (new AuditLogModel())->record(
+            'student_additional_fee.bulk_applied',
+            'student_additional_fee_batch',
+            $batchKey,
+            null,
+            ['academic_year' => $academicYear, 'label' => $label, 'amount' => $amount, 'student_count' => $applied],
+            $remarks,
+            $actorId,
+            'finance'
+        );
 
         return redirect()
             ->to('/finance/additional-fees/bulk')

@@ -3,6 +3,7 @@
 namespace App\Controllers\Finance;
 
 use App\Controllers\BaseController;
+use App\Models\AuditLogModel;
 use App\Models\OfficialReceiptModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -24,6 +25,17 @@ class ReceiptController extends BaseController
         if (! $result['ok']) {
             return redirect()->back()->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'official_receipt.voided',
+            'official_receipt',
+            (int) $id,
+            ['status' => 'issued'],
+            ['status' => 'voided'],
+            (string) $this->request->getPost('reason'),
+            (int) auth()->id(),
+            'finance'
+        );
 
         return redirect()->back()->with('message', 'Receipt voided.');
     }

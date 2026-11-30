@@ -158,6 +158,11 @@ class DeanController extends BaseController
         try {
             auth()->getProvider()->save($account);
         } catch (\Throwable $e) {
+            log_message('error', 'Dean\DeanController::updatePassword: failed to save account {id} — {message}', [
+                'id'      => (int) auth()->id(),
+                'message' => $e->getMessage(),
+            ]);
+
             return redirect()->back()->with('errors', ['That password was rejected. Use at least 8 characters that are not easy to guess.']);
         }
 

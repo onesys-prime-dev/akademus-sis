@@ -5,6 +5,7 @@ namespace App\Controllers\Finance;
 use App\Controllers\BaseController;
 use App\Libraries\FinancePortal;
 use App\Models\AcademicYearModel;
+use App\Models\AuditLogModel;
 use App\Models\DiscountTypeModel;
 use App\Models\LedgerAdjustmentModel;
 use App\Models\NotificationModel;
@@ -157,6 +158,17 @@ class DiscountController extends BaseController
 
         $discountType = (new DiscountTypeModel())->find((int) $this->request->getPost('discount_type_id'));
 
+        (new AuditLogModel())->record(
+            'student_discount.granted',
+            'student_discount',
+            $result['id'] ?? null,
+            null,
+            ['student_id' => (int) $studentId, 'discount_type_id' => (int) $this->request->getPost('discount_type_id'), 'academic_year' => $academicYear, 'override_value' => $overrideValue],
+            $this->request->getPost('remarks') ?: null,
+            (int) auth()->id(),
+            'finance'
+        );
+
         (new NotificationModel())->notify(
             (int) $student['user_id'],
             'discount_granted',
@@ -181,6 +193,17 @@ class DiscountController extends BaseController
         if (! $result['ok']) {
             return redirect()->back()->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'student_discount.revoked',
+            'student_discount',
+            (int) $id,
+            ['status' => 'active'],
+            ['status' => 'revoked'],
+            null,
+            (int) auth()->id(),
+            'finance'
+        );
 
         // revoke() above only flips student_discounts.status — it never
         // touched the ledger, and nothing here used to call recompute()

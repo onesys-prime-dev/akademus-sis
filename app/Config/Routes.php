@@ -63,7 +63,11 @@ $tuitionRateRoutes = static function ($routes): void {
     $routes->post('payment-proofs/(:num)/reject'   , 'Admin\PaymentProofController::reject/$1', $manage);
 };
 
-$routes->group('admin', ['filter' => 'group:admin'], function ($routes) use ($studentRecordRoutes, $tuitionRateRoutes) {
+// 'superadmin' included alongside 'admin' — AuthGroups::$matrix grants
+// superadmin every permission, but a pure-superadmin account (not also
+// dual-enrolled in 'admin') was otherwise bounced here by
+// DashboardController and then denied by this same filter.
+$routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($routes) use ($studentRecordRoutes, $tuitionRateRoutes) {
     $routes->get('dashboard', 'Admin\AdminController::index');
 
     // create programs
@@ -507,6 +511,7 @@ $routes->group('student', ['filter' => 'group:student'], function ($routes) {
     $routes->get('documents/download/(:num)', 'StudentDocuments::download/$1');
     $routes->get('documents/view/(:num)', 'StudentDocuments::view/$1');
     $routes->get('grades', 'StudentGrades::index');
+    $routes->get('clearance', 'StudentClearance::index');
     $routes->get('tuition', 'StudentController::tuition');
     $routes->post('tuition/proof/upload', 'StudentController::uploadProof');
 

@@ -69,4 +69,40 @@ class PaymentProofModel extends Model
             ->get()
             ->getResultArray();
     }
+
+    /**
+     * Notifies every 'finance' group user that a proof is waiting review —
+     * mirrors DocumentRequestModel::notifyRegistrarStaff()'s exact pattern.
+     * Called right after a student uploads a proof; until this existed,
+     * Finance had no way to know one was waiting short of reopening the
+     * queue themselves.
+     */
+    public function notifyFinanceStaff(int $studentId): void
+    {
+        $student = $this->db->table('students s')
+            ->select('u.username')
+            ->join('users u', 'u.id = s.user_id')
+            ->where('s.student_id', $studentId)
+            ->get()
+            ->getRowArray();
+
+        $who = $student['username'] ?? 'A student';
+
+        $userIds = array_unique(array_column(
+            $this->db->table('auth_groups_users')->select('user_id')->where('group', 'finance')->get()->getResultArray(),
+            'user_id'
+        ));
+
+        helper('url');
+        $notifications = new NotificationModel();
+
+        foreach ($userIds as $userId) {
+            $notifications->notify(
+                (int) $userId,
+                'payment_proof_submitted',
+                "{$who} submitted a proof of payment for review.",
+                site_url('finance/payment-proofs')
+            );
+        }
+    }
 }

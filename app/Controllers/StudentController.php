@@ -331,6 +331,8 @@ class StudentController extends BaseController
             'remarks'            => (string) $this->request->getPost('remarks'),
         ]);
 
+        (new PaymentProofModel())->notifyFinanceStaff($studentId);
+
         return redirect()->to('/student/tuition')->with('message', 'Proof of payment submitted for review.');
     }
 

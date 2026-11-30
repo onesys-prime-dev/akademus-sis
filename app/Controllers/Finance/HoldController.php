@@ -4,6 +4,7 @@ namespace App\Controllers\Finance;
 
 use App\Controllers\BaseController;
 use App\Libraries\FinancePortal;
+use App\Models\AuditLogModel;
 use App\Models\FinancialHoldModel;
 use App\Models\NotificationModel;
 use App\Models\StudentModel;
@@ -99,6 +100,17 @@ class HoldController extends BaseController
             return redirect()->back()->with('errors', [$result['error']]);
         }
 
+        (new AuditLogModel())->record(
+            'financial_hold.placed',
+            'financial_hold',
+            $result['id'],
+            null,
+            ['student_id' => (int) $studentId, 'hold_type' => (string) $this->request->getPost('hold_type')],
+            (string) $this->request->getPost('reason'),
+            (int) auth()->id(),
+            'finance'
+        );
+
         (new NotificationModel())->notify(
             (int) $student['user_id'],
             'hold_placed',
@@ -123,6 +135,17 @@ class HoldController extends BaseController
         if (! $result['ok']) {
             return redirect()->back()->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'financial_hold.released',
+            'financial_hold',
+            (int) $id,
+            ['status' => 'active'],
+            ['status' => 'released'],
+            null,
+            (int) auth()->id(),
+            'finance'
+        );
 
         $student = (new StudentModel())->find((int) $hold['student_id']);
 

@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\AcademicYearModel;
+use App\Models\AuditLogModel;
 use App\Models\CollegeModel;
 use App\Models\CurriculumModel;
 use App\Models\DepartmentModel;
@@ -475,7 +476,21 @@ class UserController extends BaseController
                     ->with('errors', ['section_id' => 'That section does not exist.']);
             }
 
+            $beforeGroups = $user->getGroups() ?? [];
             $user->syncGroups($role);
+
+            if ($beforeGroups !== [$role]) {
+                (new AuditLogModel())->record(
+                    'user.role_changed',
+                    'user',
+                    $id,
+                    ['groups' => $beforeGroups],
+                    ['groups' => [$role]],
+                    null,
+                    (int) auth()->id(),
+                    'admin'
+                );
+            }
 
             db_connect()->table('users')
                 ->where('id', $id)
@@ -537,6 +552,11 @@ class UserController extends BaseController
         try {
             $users->save($user);
         } catch (\Throwable $e) {
+            log_message('error', 'Admin\UserController::resetPassword: failed to save user {id} — {message}', [
+                'id'      => $id,
+                'message' => $e->getMessage(),
+            ]);
+
             return redirect()->back()->with('errors', ['password' => 'That password was rejected. Use at least 8 characters that are not easy to guess.'])->with('modal', $reopenModal);
         }
 
