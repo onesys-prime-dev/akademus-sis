@@ -127,6 +127,9 @@ $standingMeta = [
                                         <?php if ($subj['via'] !== null): ?>
                                             <span class="sg-cell-secondary">Credited via <?= esc($subj['via']) ?></span>
                                         <?php endif ?>
+                                        <?php if (! empty($subj['credited'])): ?>
+                                            <span class="sg-cell-secondary">Transfer/shift credit<?= $subj['external_school'] !== null ? ' — ' . esc($subj['external_school']) : '' ?></span>
+                                        <?php endif ?>
                                         <?php if ($subj['status'] === 'incomplete' && $subj['inc_deadline'] !== null): ?>
                                             <span class="sg-cell-secondary">Complete by <?= esc($subj['inc_deadline']) ?></span>
                                         <?php endif ?>

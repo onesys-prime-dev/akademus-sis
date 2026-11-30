@@ -25,6 +25,7 @@ $studentRecordRoutes = static function ($routes): void {
     $routes->post('students/(:num)/curriculum'  , 'Admin\StudentRecordController::assignCurriculum/$1', $manage);
     $routes->post('students/(:num)/enrollments/(:num)/drop', 'Admin\StudentRecordController::dropEnrollment/$1/$2', $manage);
     $routes->post('students/(:num)/enroll'      , 'Admin\StudentRecordController::enrollStudent/$1', $manage);
+    $routes->post('students/(:num)/credit-subject', 'Admin\StudentRecordController::creditSubject/$1', $manage);
     $routes->post('students/(:num)/tuition/payment', 'Admin\StudentRecordController::recordPayment/$1', $feesManage);
 };
 
@@ -43,6 +44,8 @@ $academicCalendarRoutes = static function ($routes): void {
 
     $routes->get('academic-calendar'                     , 'Admin\AcademicYearController::index', $manage);
     $routes->post('academic-calendar/(:num)/window'       , 'Admin\AcademicYearController::updateWindow/$1', $manage);
+    $routes->get('academic-calendar/rollover'             , 'Admin\AcademicYearController::rolloverReadiness', $manage);
+    $routes->post('academic-calendar/rollover'            , 'Admin\AcademicYearController::rollover', $manage);
 };
 
 $tuitionRateRoutes = static function ($routes): void {
@@ -220,6 +223,8 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
     $routes->post('academic-years/set-active/(:num)', 'Admin\AcademicYearController::setActive/$1');
     $routes->post('academic-years/sync-active'    , 'Admin\AcademicYearController::syncActive');
     $routes->post('academic-years/(:num)/window'  , 'Admin\AcademicYearController::updateWindow/$1');
+    $routes->get('academic-years/rollover'        , 'Admin\AcademicYearController::rolloverReadiness');
+    $routes->post('academic-years/rollover'       , 'Admin\AcademicYearController::rollover');
 
     // user accounts
     $routes->get('users'                       , 'Admin\UserController::index');
@@ -377,6 +382,7 @@ $routes->group('finance', ['filter' => 'group:finance'], function ($routes) use 
     $routes->get('reports/balances-by-program', 'Finance\ReportController::balancesByProgram', ['filter' => 'permission:finance.view']);
     $routes->get('reports/monthly-collection', 'Finance\ReportController::monthlyCollection', ['filter' => 'permission:finance.view']);
     $routes->get('reports/discounts-fees-summary', 'Finance\ReportController::discountsFeesSummary', ['filter' => 'permission:finance.view']);
+    $routes->get('reports/utilization', 'Finance\ReportController::utilization', ['filter' => 'permission:finance.view']);
     $routes->get('reports/ledger/(:num)', 'Finance\ReportController::ledgerSummary/$1', ['filter' => 'permission:finance.view']);
 
     // graduation clearance — Finance's exclusive "accounting" item queue
@@ -390,6 +396,8 @@ $routes->group('finance', ['filter' => 'group:finance'], function ($routes) use 
     $routes->get('holds/student/(:num)', 'Finance\HoldController::studentHolds/$1', ['filter' => 'permission:finance.manage']);
     $routes->post('holds/student/(:num)/place', 'Finance\HoldController::place/$1', ['filter' => 'permission:finance.manage']);
     $routes->post('holds/(:num)/release', 'Finance\HoldController::release/$1', ['filter' => 'permission:finance.manage']);
+    $routes->post('holds/student/(:num)/promissory-note', 'Finance\HoldController::recordPromissoryNote/$1', ['filter' => 'permission:finance.manage']);
+    $routes->post('holds/student/(:num)/promissory-note/(:num)/resolve', 'Finance\HoldController::resolvePromissoryNote/$1/$2', ['filter' => 'permission:finance.manage']);
 
     // finance settings (e.g. whether an outstanding balance blocks online enlistment)
     $routes->get('settings', 'Finance\SettingsController::index', ['filter' => 'permission:finance.manage']);

@@ -13,6 +13,7 @@ class AcademicYearModel extends Model
         'label', 'semester', 'is_active', 'start_date', 'end_date',
         'grading_opens_at', 'grading_closes_at', 'registration_opens_at', 'registration_closes_at',
         'enlistment_opens_at', 'enlistment_closes_at',
+        'closed_at', 'closed_by',
     ];
 
     protected $useTimestamps = true;

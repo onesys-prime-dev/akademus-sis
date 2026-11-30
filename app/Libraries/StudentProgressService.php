@@ -3,6 +3,7 @@
 namespace App\Libraries;
 
 use App\Models\AcademicYearModel;
+use App\Models\CreditedSubjectModel;
 use App\Models\EnrollmentModel;
 use App\Models\GradeModel;
 use App\Models\GradingScaleModel;
@@ -56,7 +57,7 @@ class StudentProgressService
         $requiredByCurriculum = $this->requiredSubjectsByCurriculum($curriculumIds);
 
         $userIds = array_map('intval', array_column($students, 'user_id'));
-        $gradesByUser = $this->lockedGradesByUser($userIds);
+        $gradesByUser = $this->mergeCreditedSubjects($this->lockedGradesByUser($userIds), $userIds);
         $enrolledByUser = $this->currentEnrollmentsByUser($userIds);
 
         $allSubjectIds = [];
@@ -108,7 +109,7 @@ class StudentProgressService
         $required = $curriculumId !== null ? ($this->requiredSubjectsByCurriculum([$curriculumId])[$curriculumId] ?? []) : [];
 
         $userId = (int) $student['user_id'];
-        $grades = $this->lockedGradesByUser([$userId])[$userId] ?? [];
+        $grades = $this->mergeCreditedSubjects($this->lockedGradesByUser([$userId]), [$userId])[$userId] ?? [];
         $enrolled = $this->currentEnrollmentsByUser([$userId])[$userId] ?? [];
 
         $subjectIds = array_column($required, 'subject_id');
@@ -218,6 +219,7 @@ class StudentProgressService
 
                 if ($g['is_passing'] === true) {
                     $passingVia = $code;
+                    $attemptGrade = $g;
                     break;
                 }
 
@@ -230,10 +232,12 @@ class StudentProgressService
             if ($passingVia !== null) {
                 $completedUnits += $units;
                 $passed[] = [
-                    'code'  => $req['subject_code'],
-                    'title' => $req['subject_name'],
-                    'units' => $units,
-                    'via'   => $passingVia !== $req['subject_code'] ? $passingVia : null,
+                    'code'            => $req['subject_code'],
+                    'title'           => $req['subject_name'],
+                    'units'           => $units,
+                    'via'             => $passingVia !== $req['subject_code'] ? $passingVia : null,
+                    'credited'        => ! empty($attemptGrade['credited']),
+                    'external_school' => $attemptGrade['credited'] ?? false ? ($attemptGrade['external_school'] ?? null) : null,
                 ];
                 continue;
             }
@@ -390,7 +394,7 @@ class StudentProgressService
         $required = $curriculumId !== null ? ($this->requiredSubjectsByCurriculum([$curriculumId])[$curriculumId] ?? []) : [];
 
         $userId = (int) $student['user_id'];
-        $grades = $this->lockedGradesByUser([$userId])[$userId] ?? [];
+        $grades = $this->mergeCreditedSubjects($this->lockedGradesByUser([$userId]), [$userId])[$userId] ?? [];
         $enrolled = $this->currentEnrollmentsByUser([$userId])[$userId] ?? [];
 
         $subjectIds = array_column($required, 'subject_id');
@@ -478,13 +482,15 @@ class StudentProgressService
             }
 
             $terms[$req['year_level']][$req['semester']][] = [
-                'code'         => $req['subject_code'],
-                'title'        => $req['subject_name'],
-                'units'        => $units,
-                'status'       => $status,
-                'grade_value'  => $gradeValue,
-                'inc_deadline' => $status === 'incomplete' ? ($attemptGrade['inc_deadline'] ?? null) : null,
-                'via'          => $passingVia !== null && $passingVia !== $req['subject_code'] ? $passingVia : null,
+                'code'            => $req['subject_code'],
+                'title'           => $req['subject_name'],
+                'units'           => $units,
+                'status'          => $status,
+                'grade_value'     => $gradeValue,
+                'inc_deadline'    => $status === 'incomplete' ? ($attemptGrade['inc_deadline'] ?? null) : null,
+                'via'             => $passingVia !== null && $passingVia !== $req['subject_code'] ? $passingVia : null,
+                'credited'        => ! empty($attemptGrade['credited']),
+                'external_school' => ! empty($attemptGrade['credited']) ? ($attemptGrade['external_school'] ?? null) : null,
             ];
         }
 
@@ -505,6 +511,48 @@ class StudentProgressService
             'completed_units' => $completedUnits,
             'total_units'     => $totalUnits,
         ];
+    }
+
+    /**
+     * Folds every credited (transfer/shift) subject into the same
+     * subject_code-keyed shape lockedGradesByUser() already returns — a
+     * synthetic "passing, no scale" entry, so classify()/checklistFor()
+     * treat a credited subject as satisfied without a second rule set.
+     * grading_scale_id stays null deliberately: codeById()/classify()'s GWA
+     * accumulation only fires for a non-null, non-letter scale, so a
+     * credited subject's external_grade never gets averaged into a local
+     * GWA scale nobody configured to understand it. Never overrides an
+     * actual locked grade already present for that code — a real local
+     * grade is always the authoritative one.
+     *
+     * @param array<int, array<string, array>> $gradesByUser
+     * @param list<int> $userIds
+     *
+     * @return array<int, array<string, array>>
+     */
+    private function mergeCreditedSubjects(array $gradesByUser, array $userIds): array
+    {
+        $creditedByUser = (new CreditedSubjectModel())->creditedByUser($userIds);
+
+        foreach ($creditedByUser as $userId => $credits) {
+            foreach ($credits as $code => $credit) {
+                if (isset($gradesByUser[$userId][$code])) {
+                    continue;
+                }
+
+                $gradesByUser[$userId][$code] = [
+                    'grade_value'      => $credit['external_grade'] ?? 'CR',
+                    'is_passing'       => true,
+                    'grading_scale_id' => null,
+                    'inc_status'       => null,
+                    'inc_deadline'     => null,
+                    'credited'         => true,
+                    'external_school'  => $credit['external_school'],
+                ];
+            }
+        }
+
+        return $gradesByUser;
     }
 
     /**

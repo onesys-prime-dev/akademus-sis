@@ -21,6 +21,7 @@
         <a href="#" class="ac-tabs__link" data-tab="program" onclick="return srTab(event,'program')">Program &amp; Curriculum</a>
         <a href="#" class="ac-tabs__link" data-tab="section" onclick="return srTab(event,'section')">Current Section</a>
         <a href="#" class="ac-tabs__link" data-tab="history" onclick="return srTab(event,'history')">Enrollment History</a>
+        <a href="#" class="ac-tabs__link" data-tab="crediting" onclick="return srTab(event,'crediting')">Transfer/Shift Crediting</a>
         <a href="#" class="ac-tabs__link" data-tab="status" onclick="return srTab(event,'status')">Academic Status</a>
         <a href="#" class="ac-tabs__link" data-tab="tuition" onclick="return srTab(event,'tuition')">Tuition &amp; Fees</a>
     </div>
@@ -217,6 +218,75 @@
         <?php endif ?>
     </div>
     <p style="padding:12px 24px; font-size:11.5px; color:var(--color-text-secondary);">Append-only — dropped subjects stay listed with status &ldquo;Dropped&rdquo;; every drop/re-enroll is logged in <code>enrollment_logs</code>. A subject with a recorded grade can&rsquo;t be dropped here.</p>
+</div>
+
+<!-- Transfer/Shift Crediting -->
+<div class="ac-table-card sr-panel" id="sr-crediting" hidden>
+    <table class="ac-table">
+        <thead><tr><th>Subject</th><th>External School</th><th>External Course</th><th>External Grade</th><th>Units</th><th>Credited</th></tr></thead>
+        <tbody>
+        <?php if (empty($creditedSubjects)): ?>
+            <tr><td colspan="6" class="ac-muted">No subjects credited yet.</td></tr>
+        <?php else: ?>
+            <?php foreach ($creditedSubjects as $cr): ?>
+                <tr>
+                    <td><?= esc($cr['subject_code']) ?> — <?= esc($cr['subject_name']) ?></td>
+                    <td><?= esc($cr['external_school']) ?></td>
+                    <td><?= esc($cr['external_course_code']) ?><?= $cr['external_course_title'] ? ' — ' . esc($cr['external_course_title']) : '' ?></td>
+                    <td><?= esc($cr['external_grade'] ?? '—') ?></td>
+                    <td><?= esc($cr['units']) ?></td>
+                    <td><?= esc($cr['created_at']) ?></td>
+                </tr>
+            <?php endforeach ?>
+        <?php endif ?>
+        </tbody>
+    </table>
+    <div style="padding:16px 24px; border-top:1px solid var(--color-border, #e5e7eb);">
+        <h4 style="margin:0 0 4px; font-size:14px;">Credit an external/prior-program subject</h4>
+        <?php if (empty($creditCandidates)): ?>
+            <p class="ac-muted" style="margin:0;">Nothing left to credit — every required subject is already passed or credited.</p>
+        <?php else: ?>
+            <p style="font-size:11.5px; color:var(--color-text-secondary); margin:0 0 10px;">Use this for a transferee's prior-school coursework or a shiftee's prior-program coursework — never for a subject actually taught locally (use "Enroll" for that).</p>
+            <form method="post" action="<?= site_url($basePath . '/students/' . $s['student_id'] . '/credit-subject') ?>" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; align-items:end;">
+                <?= csrf_field() ?>
+                <div class="ac-field" style="margin:0;">
+                    <label for="creditSubject">Required Subject</label>
+                    <select id="creditSubject" name="subject_code" class="ac-input" required>
+                        <option value="">Choose a subject…</option>
+                        <?php foreach ($creditCandidates as $c): ?>
+                            <option value="<?= esc($c['code'], 'attr') ?>"><?= esc($c['code']) ?> — <?= esc($c['title']) ?> (<?= esc($c['units']) ?> units)</option>
+                        <?php endforeach ?>
+                    </select>
+                </div>
+                <div class="ac-field" style="margin:0;">
+                    <label for="creditExternalSchool">External School</label>
+                    <input type="text" id="creditExternalSchool" name="external_school" class="ac-input" required>
+                </div>
+                <div class="ac-field" style="margin:0;">
+                    <label for="creditExternalCode">External Course Code</label>
+                    <input type="text" id="creditExternalCode" name="external_course_code" class="ac-input" required>
+                </div>
+                <div class="ac-field" style="margin:0;">
+                    <label for="creditExternalTitle">External Course Title (optional)</label>
+                    <input type="text" id="creditExternalTitle" name="external_course_title" class="ac-input">
+                </div>
+                <div class="ac-field" style="margin:0;">
+                    <label for="creditExternalGrade">External Grade (optional)</label>
+                    <input type="text" id="creditExternalGrade" name="external_grade" class="ac-input">
+                </div>
+                <div class="ac-field" style="margin:0;">
+                    <label for="creditUnits">Units (defaults to local subject's units)</label>
+                    <input type="number" step="0.5" id="creditUnits" name="units" class="ac-input">
+                </div>
+                <div class="ac-field" style="margin:0; grid-column:1 / -1;">
+                    <label for="creditReason">Reason</label>
+                    <input type="text" id="creditReason" name="reason" class="ac-input" placeholder="e.g. Transfer credit evaluation approved by the Registrar" required>
+                </div>
+                <button type="submit" class="ac-btn ac-btn-primary" data-confirm="Credit this subject toward the student's curriculum?">Credit Subject</button>
+            </form>
+        <?php endif ?>
+    </div>
+    <p style="padding:12px 24px; font-size:11.5px; color:var(--color-text-secondary);">Every credit is permanent and audit-logged — there is no "uncredit" action here; contact a superadmin if one was entered in error.</p>
 </div>
 
 <!-- Academic Status -->

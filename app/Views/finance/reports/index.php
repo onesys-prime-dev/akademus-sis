@@ -61,6 +61,14 @@
             </div>
             <span class="material-symbols-outlined fr-link-card__arrow" aria-hidden="true">arrow_forward</span>
         </a>
+        <a href="<?= site_url('finance/reports/utilization') ?>" class="fr-link-card">
+            <div class="fr-link-card__icon fr-link-card__icon--success"><span class="material-symbols-outlined" aria-hidden="true">meeting_room</span></div>
+            <div class="fr-link-card__body">
+                <p class="fr-link-card__label">Room &amp; Faculty Utilization</p>
+                <p class="fr-link-card__hint">Weekly room usage and teaching-load distribution, this term.</p>
+            </div>
+            <span class="material-symbols-outlined fr-link-card__arrow" aria-hidden="true">arrow_forward</span>
+        </a>
     </div>
 
     <div class="fr-card">

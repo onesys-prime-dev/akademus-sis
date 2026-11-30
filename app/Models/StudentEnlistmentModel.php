@@ -38,6 +38,14 @@ class StudentEnlistmentModel extends Model
     private const OPEN_STATUSES = ['draft', 'submitted', 'chair_recommended', 'dean_noted'];
 
     /**
+     * @return list<string>
+     */
+    public static function openStatuses(): array
+    {
+        return self::OPEN_STATUSES;
+    }
+
+    /**
      * One in-flight cart per (student, year) — same invariant shape as
      * GraduationClearanceModel::initiate()'s one-open-case guard. Returns
      * the existing open cart if present, otherwise creates a fresh draft.

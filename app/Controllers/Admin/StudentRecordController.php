@@ -4,15 +4,18 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\RegistrarPortal;
+use App\Libraries\StudentProgressService;
 use App\Models\AcademicYearModel;
 use App\Models\AuditLogModel;
 use App\Models\CollegeModel;
+use App\Models\CreditedSubjectModel;
 use App\Models\EnrollmentModel;
 use App\Models\GeneratedDocumentModel;
 use App\Models\GraduationClearanceModel;
 use App\Models\NotificationModel;
 use App\Models\ProgramModel;
 use App\Models\StudentModel;
+use App\Models\SubjectModel;
 use App\Services\TuitionAssessmentService;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -103,6 +106,12 @@ class StudentRecordController extends BaseController
         $corEligibility = $documents->corEligibility((int) $id, (int) $student['user_id']);
         $coeEligibility = $documents->coeEligibility((int) $id, (int) $student['user_id']);
 
+        // Crediting candidates: every required subject this student hasn't
+        // already passed (not_started/failed/unresolved — the same
+        // "remaining" set StudentProgressService already computes for the
+        // Curriculum Checklist/Student Progress pages, not a second query).
+        $progress = (new StudentProgressService())->forStudent((int) $id);
+
         return view('admin/students/show', [
             'pageTitle'     => $student['first_name'] . ' ' . $student['last_name'] . ' — Student Record',
             'student'       => $student,
@@ -115,6 +124,8 @@ class StudentRecordController extends BaseController
             'coeEligible'   => $coeEligibility['ok'],
             'coeReason'     => $coeEligibility['error'] ?? null,
             'recentDocuments' => $documents->forStudent((int) $id),
+            'creditCandidates' => $progress['remaining'] ?? [],
+            'creditedSubjects' => (new CreditedSubjectModel())->forStudent((int) $id),
         ] + $this->shell());
     }
 
@@ -333,6 +344,64 @@ class StudentRecordController extends BaseController
         );
 
         return redirect()->to($this->recordUrl($id))->with('message', 'Payment recorded.');
+    }
+
+    /**
+     * Transfer/shift crediting — see CreditedSubjectModel::credit() and the
+     * CreateCreditedSubjects migration for why this is a dedicated record
+     * rather than a synthetic grade. subject_code (not subject_id) is the
+     * form's own identity since the "credit candidates" list is built from
+     * StudentProgressService's subject_code-keyed output.
+     */
+    public function creditSubject($id)
+    {
+        $rules = [
+            'subject_code'          => 'required',
+            'external_school'       => 'required|min_length[2]',
+            'external_course_code'  => 'required',
+            'external_course_title' => 'permit_empty',
+            'external_grade'        => 'permit_empty',
+            'units'                 => 'permit_empty|decimal',
+            'reason'                => 'required|min_length[5]',
+        ];
+
+        if (! $this->validate($rules)) {
+            return redirect()->to($this->recordUrl($id))->with('errors', $this->validator->getErrors());
+        }
+
+        $student = (new StudentModel())->find((int) $id);
+
+        if ($student === null) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $subject = (new SubjectModel())->where('subject_code', $this->request->getPost('subject_code'))->first();
+
+        if ($subject === null) {
+            return redirect()->to($this->recordUrl($id))->with('errors', ['Subject not found.']);
+        }
+
+        $postedUnits = (string) $this->request->getPost('units');
+
+        $result = (new CreditedSubjectModel())->credit(
+            (int) $id,
+            (int) $subject['subject_id'],
+            [
+                'external_school'       => $this->request->getPost('external_school'),
+                'external_course_code'  => $this->request->getPost('external_course_code'),
+                'external_course_title' => $this->request->getPost('external_course_title'),
+                'external_grade'        => $this->request->getPost('external_grade'),
+                'units'                 => $postedUnits !== '' ? $postedUnits : null,
+                'reason'                => $this->request->getPost('reason'),
+            ],
+            (int) auth()->id()
+        );
+
+        if (! $result['ok']) {
+            return redirect()->to($this->recordUrl($id))->with('errors', [$result['error']]);
+        }
+
+        return redirect()->to($this->recordUrl($id))->with('message', "{$subject['subject_code']} credited to this student's curriculum.");
     }
 
     public function assignCurriculum($id)

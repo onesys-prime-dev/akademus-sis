@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\RegistrarPortal;
+use App\Libraries\TermRolloverService;
 use App\Models\AcademicYearModel;
 
 class AcademicYearController extends BaseController
@@ -149,5 +150,63 @@ class AcademicYearController extends BaseController
         return redirect()
             ->to('/admin/academic-years')
             ->with('message', "Active term updated to {$to['label']} ({$to['semester']}) to match today's date.");
+    }
+
+    /**
+     * Guided term closeout/rollover — the readiness-checked alternative to
+     * blindly calling setActive(). See TermRolloverService's own docblock.
+     */
+    public function rolloverReadiness()
+    {
+        $current = $this->ayModel->activeRow();
+        $term    = $current !== null ? AcademicYearModel::format($current['label'], $current['semester']) : null;
+        $readiness = $term !== null ? (new TermRolloverService())->readinessFor($term) : ['blockers' => [], 'clear' => true];
+
+        $targets = $this->ayModel
+            ->orderBy('label', 'DESC')
+            ->orderBy('semester', 'ASC')
+            ->findAll();
+
+        if ($current !== null) {
+            $targets = array_values(array_filter($targets, static fn (array $ay): bool => (int) $ay['ay_id'] !== (int) $current['ay_id']));
+        }
+
+        return view('admin/academic_years/rollover', [
+            'pageTitle' => 'Term Closeout & Rollover',
+            'current'   => $current,
+            'term'      => $term,
+            'readiness' => $readiness,
+            'targets'   => $targets,
+        ] + $this->shell($this->isRegistrarPortal() ? 'academic-calendar' : 'academic-years'));
+    }
+
+    public function rollover()
+    {
+        $rules = ['target_ay_id' => 'required|integer'];
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->with('errors', $this->validator->getErrors());
+        }
+
+        $overrideReason = (string) ($this->request->getPost('override_reason') ?? '');
+        $result = (new TermRolloverService())->rollover(
+            (int) $this->request->getPost('target_ay_id'),
+            (int) auth()->id(),
+            $overrideReason !== '' ? $overrideReason : null
+        );
+
+        if (! $result['ok']) {
+            $errors = [$result['error']];
+
+            foreach ($result['blockers'] ?? [] as $blocker) {
+                $errors[] = $blocker['label'];
+            }
+
+            return redirect()->back()->with('errors', $errors);
+        }
+
+        return redirect()
+            ->to('/' . ($this->isRegistrarPortal() ? 'registrar' : 'admin') . '/academic-' . ($this->isRegistrarPortal() ? 'calendar' : 'years'))
+            ->with('message', 'Term rollover complete.');
     }
 }

@@ -6,7 +6,10 @@ use App\Controllers\BaseController;
 use App\Libraries\FinancePortal;
 use App\Models\AcademicYearModel;
 use App\Models\AssessmentItemModel;
+use App\Models\FacultyAssignmentModel;
+use App\Models\FacultyDepartmentModel;
 use App\Models\LedgerAdjustmentModel;
+use App\Models\RoomModel;
 use App\Models\StudentModel;
 use App\Models\StudentPaymentModel;
 use App\Models\TuitionAssessmentModel;
@@ -378,5 +381,150 @@ class ReportController extends BaseController
         return view('finance/reports/index', [
             'pageTitle' => 'Reports',
         ] + FinancePortal::shell('reports'));
+    }
+
+    /**
+     * Room & Faculty Utilization — the active term's weekly room-hours
+     * usage against a configurable available-hours baseline, plus faculty
+     * teaching-load distribution across every department (not scoped to
+     * one college, unlike Dean\CollegeController::scheduleOverview() —
+     * this report is institution-wide). Both halves are read-only, like
+     * every other report on this controller.
+     */
+    public function utilization()
+    {
+        $activeTerm = (new AcademicYearModel())->activeFormatted();
+
+        $rooms = [];
+        $faculty = [];
+
+        if ($activeTerm !== null) {
+            $rooms = $this->roomUtilization($activeTerm);
+            $faculty = $this->facultyLoadDistribution($activeTerm);
+        }
+
+        return view('finance/reports/utilization', [
+            'pageTitle'  => 'Room & Faculty Utilization',
+            'activeTerm' => $activeTerm,
+            'rooms'      => $rooms,
+            'departments' => $faculty,
+        ] + FinancePortal::shell('reports'));
+    }
+
+    /**
+     * @return list<array{room: string, capacity: ?int, weekly_hours: float, utilization_pct: float}>
+     */
+    private function roomUtilization(string $academicYear): array
+    {
+        $rows = db_connect()->table('plotted_schedules')
+            ->select('room, start_time, end_time')
+            ->where('academic_year', $academicYear)
+            ->where('room IS NOT NULL')
+            ->where("room !=", '')
+            ->get()
+            ->getResultArray();
+
+        $hoursByRoom = [];
+
+        foreach ($rows as $row) {
+            $start = strtotime($row['start_time']);
+            $end   = strtotime($row['end_time']);
+
+            if ($start === false || $end === false || $end <= $start) {
+                continue;
+            }
+
+            $hoursByRoom[$row['room']] = ($hoursByRoom[$row['room']] ?? 0.0) + (($end - $start) / 3600);
+        }
+
+        if ($hoursByRoom === []) {
+            return [];
+        }
+
+        $capacityByName = array_column(
+            (new RoomModel())->whereIn('name', array_keys($hoursByRoom))->findAll(),
+            'capacity',
+            'name'
+        );
+
+        // 8 hours/day x 6 instructional days — a reasonable institutional
+        // default; configurable per Admin\AcademicSettingsController.
+        $availableHoursPerWeek = (float) (setting('Academic.roomAvailableHoursPerWeek') ?? 48);
+
+        $result = [];
+
+        foreach ($hoursByRoom as $room => $hours) {
+            $result[] = [
+                'room'             => $room,
+                'capacity'         => isset($capacityByName[$room]) ? (int) $capacityByName[$room] : null,
+                'weekly_hours'     => round($hours, 1),
+                'utilization_pct'  => $availableHoursPerWeek > 0 ? round(min($hours / $availableHoursPerWeek, 1) * 100, 1) : 0.0,
+            ];
+        }
+
+        usort($result, static fn (array $a, array $b): int => $b['utilization_pct'] <=> $a['utilization_pct']);
+
+        return $result;
+    }
+
+    /**
+     * @return list<array{department: string, faculty: list<array>}>
+     */
+    private function facultyLoadDistribution(string $academicYear): array
+    {
+        $departments = db_connect()->table('departments')->select('dept_id, code, name')->orderBy('name')->get()->getResultArray();
+
+        if ($departments === []) {
+            return [];
+        }
+
+        $cap = (float) (setting('Academic.maxFacultyUnits') ?? 24);
+        $assignmentModel = new FacultyAssignmentModel();
+        $result = [];
+
+        foreach ($departments as $dept) {
+            // Same affiliation pool Dean\CollegeController::scheduleOverview()
+            // already draws from (primary + secondary), rather than
+            // querying users.sub_department_id directly — that column means
+            // "which department they CHAIR" for a chairperson account, not
+            // "which department they teach in" (see FacultyDepartmentModel
+            // ::syncPrimaryToUser()'s own docblock).
+            $facultyIds = (new FacultyDepartmentModel())->userIdsForDepartment((int) $dept['dept_id']);
+
+            if ($facultyIds === []) {
+                continue;
+            }
+
+            $facultyRows = db_connect()->table('users')
+                ->select('id, username')
+                ->whereIn('id', $facultyIds)
+                ->where('deleted_at', null)
+                ->orderBy('username')
+                ->get()
+                ->getResultArray();
+
+            if ($facultyRows === []) {
+                continue;
+            }
+
+            $facultyOut = [];
+
+            foreach ($facultyRows as $f) {
+                $units = $assignmentModel->totalLoadUnits((int) $f['id'], $academicYear);
+
+                $facultyOut[] = [
+                    'username' => $f['username'],
+                    'units'    => $units,
+                    'cap'      => $cap,
+                    'over_cap' => $units > $cap,
+                ];
+            }
+
+            usort($facultyOut, static fn (array $a, array $b): int => $b['units'] <=> $a['units']);
+
+            $result[] = ['department' => "{$dept['code']} — {$dept['name']}", 'faculty' => $facultyOut];
+        }
+
+        return $result;
     }
 }

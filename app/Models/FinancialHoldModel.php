@@ -80,9 +80,27 @@ class FinancialHoldModel extends Model
         return ['ok' => true];
     }
 
+    /**
+     * A non-'unpaid_balance' active hold always blocks, same as before.
+     * When every currently active hold IS 'unpaid_balance', a still-active,
+     * not-yet-due PromissoryNoteModel row defers them — see that model's
+     * own docblock for why this is scoped to that one hold type.
+     */
     public function isOnHold(int $studentId): bool
     {
-        return $this->where('student_id', $studentId)->where('status', 'active')->countAllResults() > 0;
+        $active = $this->activeFor($studentId);
+
+        if ($active === []) {
+            return false;
+        }
+
+        $nonDeferrable = array_filter($active, static fn (array $h): bool => $h['hold_type'] !== 'unpaid_balance');
+
+        if ($nonDeferrable !== []) {
+            return true;
+        }
+
+        return ! (new PromissoryNoteModel())->hasActiveDeferral($studentId);
     }
 
     public function activeFor(int $studentId): array

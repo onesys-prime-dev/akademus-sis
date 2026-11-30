@@ -23,10 +23,17 @@
             <?= admin_icon('cal', 16) ?> Sync to Today (<?= esc(date('M j, Y')) ?>)
         </button>
     </form>
+
+    <a href="<?= site_url('admin/academic-years/rollover') ?>" class="ac-btn ac-btn-secondary">
+        <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">rule</span> Term Closeout &amp; Rollover
+    </a>
 </div>
 <?php else: ?>
 <div class="ac-page-header">
     <div><h2 class="ac-page-header__title">Academic Calendar</h2><p class="ac-page-header__sub">Set grading and registration windows per term.</p></div>
+    <a href="<?= site_url('registrar/academic-calendar/rollover') ?>" class="ac-btn ac-btn-secondary">
+        <span class="material-symbols-outlined" aria-hidden="true" style="font-size:16px;">rule</span> Term Closeout &amp; Rollover
+    </a>
 </div>
 <?php endif ?>
 

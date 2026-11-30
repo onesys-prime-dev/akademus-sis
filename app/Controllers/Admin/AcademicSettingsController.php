@@ -47,16 +47,16 @@ class AcademicSettingsController extends BaseController
             'part_time_max_units'    => 'permit_empty|integer',
             'max_student_units'      => 'required|integer',
             'enlistment_window_mode' => 'permit_empty|in_list[registrar_only,program_scoped]',
-            'inc_completion_months'  => 'required|integer|greater_than[0]',
-            'weight_prelim'          => 'required|decimal',
-            'weight_midterm'         => 'required|decimal',
-            'weight_final'           => 'required|decimal',
-            'deans_list_gwa'         => 'required|decimal',
-            'good_standing_gwa'      => 'required|decimal',
-            'probation_gwa'          => 'required|decimal',
-            'dismissal_gwa'          => 'required|decimal',
-            'probation_failed_units' => 'required|integer',
-            'dismissal_failed_units' => 'required|integer',
+            'inc_completion_months'  => 'permit_empty|integer|greater_than[0]',
+            'weight_prelim'          => 'permit_empty|decimal',
+            'weight_midterm'         => 'permit_empty|decimal',
+            'weight_final'           => 'permit_empty|decimal',
+            'deans_list_gwa'         => 'permit_empty|decimal',
+            'good_standing_gwa'      => 'permit_empty|decimal',
+            'probation_gwa'          => 'permit_empty|decimal',
+            'dismissal_gwa'          => 'permit_empty|decimal',
+            'probation_failed_units' => 'permit_empty|integer',
+            'dismissal_failed_units' => 'permit_empty|integer',
         ];
 
         if (! $this->validate($rules)) {
@@ -66,14 +66,32 @@ class AcademicSettingsController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
-        $weights = [
-            'prelim'  => (float) $this->request->getPost('weight_prelim'),
-            'midterm' => (float) $this->request->getPost('weight_midterm'),
-            'final'   => (float) $this->request->getPost('weight_final'),
-        ];
+        // Every field below this comment is optional on submit — a form
+        // that only posts the original (pre-Batch-3) fields, or any other
+        // caller that doesn't yet know about these newer settings, must
+        // still work exactly as before rather than being forced to resend
+        // every INC/grading-weight/standing field just to flip one older
+        // toggle. Falls back to whatever is already configured, then to
+        // the same built-in defaults index() itself uses.
+        $weightPrelim  = $this->request->getPost('weight_prelim');
+        $weightMidterm = $this->request->getPost('weight_midterm');
+        $weightFinal   = $this->request->getPost('weight_final');
 
-        if (abs(array_sum($weights) - 1.0) > 0.01) {
-            return redirect()->back()->withInput()->with('errors', ['Prelim/Midterm/Final weights must add up to 1.0 (100%).']);
+        if ($weightPrelim !== null && $weightPrelim !== '' && $weightMidterm !== null && $weightMidterm !== '' && $weightFinal !== null && $weightFinal !== '') {
+            $weights = [
+                'prelim'  => (float) $weightPrelim,
+                'midterm' => (float) $weightMidterm,
+                'final'   => (float) $weightFinal,
+            ];
+
+            if (abs(array_sum($weights) - 1.0) > 0.01) {
+                return redirect()->back()->withInput()->with('errors', ['Prelim/Midterm/Final weights must add up to 1.0 (100%).']);
+            }
+        } else {
+            $existingWeights = setting('Academic.gradingWeights');
+            $weights = is_array($existingWeights) && isset($existingWeights['prelim'], $existingWeights['midterm'], $existingWeights['final'])
+                ? $existingWeights
+                : ['prelim' => 0.30, 'midterm' => 0.30, 'final' => 0.40];
         }
 
         setting('Academic.lectureHoursPerUnit', (float) $this->request->getPost('lecture_hours_per_unit'));
@@ -85,16 +103,31 @@ class AcademicSettingsController extends BaseController
         setting('Academic.partTimeMaxUnits', $partTimeMaxUnits !== '' ? (int) $partTimeMaxUnits : null);
         setting('Academic.maxStudentUnits', (int) $this->request->getPost('max_student_units'));
         setting('Enlistment.windowMode', $this->request->getPost('enlistment_window_mode') ?: 'registrar_only');
-        setting('Academic.incCompletionMonths', (int) $this->request->getPost('inc_completion_months'));
+
+        $incMonths = $this->request->getPost('inc_completion_months');
+        setting('Academic.incCompletionMonths', $incMonths !== null && $incMonths !== '' ? (int) $incMonths : (setting('Academic.incCompletionMonths') ?? 12));
+
         setting('Academic.gradingWeights', $weights);
-        setting('Academic.standingThresholds', [
-            'deans_list_gwa'         => (float) $this->request->getPost('deans_list_gwa'),
-            'good_standing_gwa'      => (float) $this->request->getPost('good_standing_gwa'),
-            'probation_gwa'          => (float) $this->request->getPost('probation_gwa'),
-            'dismissal_gwa'          => (float) $this->request->getPost('dismissal_gwa'),
-            'probation_failed_units' => (int) $this->request->getPost('probation_failed_units'),
-            'dismissal_failed_units' => (int) $this->request->getPost('dismissal_failed_units'),
-        ]);
+
+        $standingPost = [
+            'deans_list_gwa'         => $this->request->getPost('deans_list_gwa'),
+            'good_standing_gwa'      => $this->request->getPost('good_standing_gwa'),
+            'probation_gwa'          => $this->request->getPost('probation_gwa'),
+            'dismissal_gwa'          => $this->request->getPost('dismissal_gwa'),
+            'probation_failed_units' => $this->request->getPost('probation_failed_units'),
+            'dismissal_failed_units' => $this->request->getPost('dismissal_failed_units'),
+        ];
+
+        if (array_filter($standingPost, static fn ($v): bool => $v !== null && $v !== '') === $standingPost) {
+            setting('Academic.standingThresholds', [
+                'deans_list_gwa'         => (float) $standingPost['deans_list_gwa'],
+                'good_standing_gwa'      => (float) $standingPost['good_standing_gwa'],
+                'probation_gwa'          => (float) $standingPost['probation_gwa'],
+                'dismissal_gwa'          => (float) $standingPost['dismissal_gwa'],
+                'probation_failed_units' => (int) $standingPost['probation_failed_units'],
+                'dismissal_failed_units' => (int) $standingPost['dismissal_failed_units'],
+            ]);
+        }
 
         return redirect()
             ->to('/admin/academic-settings')

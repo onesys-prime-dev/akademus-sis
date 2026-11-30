@@ -61,6 +61,14 @@ class GradeChangeRequestModel extends Model
     }
 
     /**
+     * @return list<string>
+     */
+    public static function openStatuses(): array
+    {
+        return self::OPEN_STATUSES;
+    }
+
+    /**
      * Registrar opens a correction window against an already-locked grade
      * — step 1 of the 5-step chain (REGISTRAR_FORM_ISSUED). Faculty
      * responds next via submitFacultyResponse().

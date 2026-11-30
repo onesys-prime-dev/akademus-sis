@@ -7,6 +7,7 @@ use App\Libraries\FinancePortal;
 use App\Models\AuditLogModel;
 use App\Models\FinancialHoldModel;
 use App\Models\NotificationModel;
+use App\Models\PromissoryNoteModel;
 use App\Models\StudentModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -66,10 +67,66 @@ class HoldController extends BaseController
         }
 
         return view('finance/holds/student', [
-            'pageTitle' => 'Holds — ' . $student['student_number'],
-            'student'   => $student,
-            'holds'     => (new FinancialHoldModel())->forStudent((int) $studentId),
+            'pageTitle'       => 'Holds — ' . $student['student_number'],
+            'student'         => $student,
+            'holds'           => (new FinancialHoldModel())->forStudent((int) $studentId),
+            'promissoryNotes' => (new PromissoryNoteModel())->forStudent((int) $studentId),
         ] + FinancePortal::shell('holds'));
+    }
+
+    /**
+     * Records a formal promise-to-pay — see PromissoryNoteModel's own
+     * docblock for the one hold type ('unpaid_balance') this is scoped to
+     * deferring.
+     */
+    public function recordPromissoryNote($studentId)
+    {
+        $rules = [
+            'amount'        => 'required|decimal|greater_than[0]',
+            'promised_date' => 'required|valid_date',
+            'reason'        => 'required|min_length[5]',
+        ];
+
+        if (! $this->validate($rules)) {
+            return redirect()->back()->with('errors', $this->validator->getErrors());
+        }
+
+        $student = (new StudentModel())->find((int) $studentId);
+
+        if ($student === null) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+
+        $result = (new PromissoryNoteModel())->create(
+            (int) $studentId,
+            (float) $this->request->getPost('amount'),
+            (string) $this->request->getPost('promised_date'),
+            (string) $this->request->getPost('reason'),
+            (int) auth()->id()
+        );
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('errors', [$result['error']]);
+        }
+
+        return redirect()->to('/finance/holds/student/' . $studentId)->with('message', 'Promissory note recorded.');
+    }
+
+    /**
+     * Manually marks a promissory note fulfilled (payment came through) or
+     * defaulted (it didn't) — no cron in this codebase, same convention
+     * noted on this controller's own class docblock.
+     */
+    public function resolvePromissoryNote($studentId, $noteId)
+    {
+        $status = (string) $this->request->getPost('resolution');
+        $result = (new PromissoryNoteModel())->resolve((int) $noteId, $status, (int) auth()->id());
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('errors', [$result['error']]);
+        }
+
+        return redirect()->to('/finance/holds/student/' . $studentId)->with('message', 'Promissory note updated.');
     }
 
     public function place($studentId)
