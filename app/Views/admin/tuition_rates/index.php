@@ -46,35 +46,37 @@
 
 <?php if (empty($rates)): ?>
     <div class="ac-empty-block">
+        <span class="material-symbols-outlined" aria-hidden="true">payments</span>
         <p>No tuition rate sheets set yet.</p>
     </div>
 <?php else: ?>
-    <div class="ac-table-card">
-        <table class="ac-table">
-            <thead>
-                <tr>
-                    <th>Program</th>
-                    <th>Academic Year</th>
-                    <th>Per-unit Rate</th>
-                    <th>Installments</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($rates as $rate): ?>
-                    <?php $program = $programsById[(int) $rate['program_id']] ?? null; ?>
-                    <tr>
-                        <td><span class="ac-cell-bold"><?= $program !== null ? esc($program['program_code']) : 'Program #' . esc((string) $rate['program_id']) ?></span></td>
-                        <td><?= esc($rate['academic_year']) ?></td>
-                        <td><?= number_format((float) $rate['per_unit_rate'], 2) ?></td>
-                        <td><?= (int) $rate['installment_count'] ?></td>
-                        <td class="ac-actions-cell">
-                            <a href="<?= site_url($basePath . '/tuition-rates/edit/' . $rate['program_id']) . '?academic_year=' . urlencode($rate['academic_year']) ?>" class="ac-btn-outline">Edit</a>
-                        </td>
-                    </tr>
-                <?php endforeach ?>
-            </tbody>
-        </table>
+    <div class="ac-stat-grid" style="margin-bottom:20px;">
+        <div class="ac-metric-card">
+            <div class="ac-metric-card__top"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">payments</span><span>Rate Sheets</span></div>
+            <div class="ac-metric-card__value"><?= count($rates) ?></div>
+        </div>
+    </div>
+
+    <div class="ac-dtable ac-trtable">
+        <div class="ac-dtable__head">
+            <div>Program</div>
+            <div>Academic Year</div>
+            <div>Per-unit Rate</div>
+            <div>Installments</div>
+            <div style="text-align:right;">Actions</div>
+        </div>
+        <?php foreach ($rates as $rate): ?>
+            <?php $program = $programsById[(int) $rate['program_id']] ?? null; ?>
+            <div class="ac-dtable__row">
+                <div data-label="Program"><span class="ac-cell-bold"><?= $program !== null ? esc($program['program_code']) : 'Program #' . esc((string) $rate['program_id']) ?></span></div>
+                <div class="ac-cell-muted" data-label="Academic Year"><?= esc($rate['academic_year']) ?></div>
+                <div data-label="Per-unit Rate"><?= number_format((float) $rate['per_unit_rate'], 2) ?></div>
+                <div class="ac-cell-muted" data-label="Installments"><?= (int) $rate['installment_count'] ?></div>
+                <div class="ac-actions-cell" data-label="Actions">
+                    <a href="<?= site_url($basePath . '/tuition-rates/edit/' . $rate['program_id']) . '?academic_year=' . urlencode($rate['academic_year']) ?>" class="ac-btn-outline">Edit</a>
+                </div>
+            </div>
+        <?php endforeach ?>
     </div>
 <?php endif ?>
 

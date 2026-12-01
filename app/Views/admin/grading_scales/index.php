@@ -1,10 +1,19 @@
 <?= $this->extend('layouts/admin_console') ?>
 
-<?= $this->section('content') ?>
-
+<?= $this->section('headerActions') ?>
 <button type="button" class="ac-btn ac-btn-primary" onclick="acOpenModal('modalAddScale')">
     <?= admin_icon('plus', 16) ?> Add Grading Scale
 </button>
+<?= $this->endSection() ?>
+
+<?= $this->section('content') ?>
+
+<div class="ac-page-header">
+    <div>
+        <h2 class="ac-page-header__title">Grading Scales</h2>
+        <p class="ac-page-header__sub">The grade values (e.g. percentage, letter, or numeric GWA) and which ones count as passing — what faculty pick from when entering a grade.</p>
+    </div>
+</div>
 
 <?php if (empty($scales)): ?>
     <div class="ac-empty-block" style="margin-top:16px;">No grading scales yet.</div>

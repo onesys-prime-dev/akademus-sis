@@ -18,6 +18,7 @@
 
 <?php if (empty($proofs)): ?>
     <div class="ac-empty-block">
+        <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
         <p>No proofs pending review.</p>
     </div>
 <?php else: ?>

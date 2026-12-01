@@ -2,8 +2,11 @@
 
 <?= $this->section('content') ?>
 
-<div style="font-size:13px; color:var(--color-text-muted); margin-bottom:14px;">
-    The permission model enforced across every screen. Assign these roles to accounts under <b>User Accounts</b>.
+<div class="ac-page-header">
+    <div>
+        <h2 class="ac-page-header__title">Roles</h2>
+        <p class="ac-page-header__sub">The permission model enforced across every screen. Assign these roles to accounts under <b>User Accounts</b>.</p>
+    </div>
 </div>
 
 <div class="ac-grid ac-grid--sm">
