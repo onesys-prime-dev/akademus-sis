@@ -388,9 +388,16 @@ class TeachingLoads extends BaseController
                 static fn (array $g) => in_array((int) ($subjectDeptByCode[$g['code']] ?? 0), $deptIds, true)
             );
 
-        $assignmentRows = db_connect()->table('faculty_assignments fa')
+        // Scoped to the same active term loadGroups() now uses — an
+        // assignment for any other term would never match a $groups key
+        // anyway (academic_year is part of the key), but filtering here
+        // too keeps this query from fetching every stale term's rows for
+        // nothing.
+        $activeTerm     = (new AcademicYearModel())->activeFormatted();
+        $assignmentRows = $activeTerm === null ? [] : db_connect()->table('faculty_assignments fa')
             ->select('fa.*, u.username')
             ->join('users u', 'u.id = fa.user_id')
+            ->where('fa.academic_year', $activeTerm)
             ->get()
             ->getResultArray();
 
@@ -603,12 +610,19 @@ class TeachingLoads extends BaseController
     }
 
     /**
-     * A faculty member's total units + meetings, optionally excluding some
-     * assignments (e.g. the one they'd give away in an exchange).
+     * A faculty member's total units + meetings for the ACTIVE term only,
+     * optionally excluding some assignments (e.g. the one they'd give away
+     * in an exchange). Previously unscoped (every assignment the faculty
+     * member ever had, any term) — besides inflating the unit-cap check
+     * with stale terms, an assignment from a term loadGroups() no longer
+     * returns silently fell back to assignmentGroupInfo()'s "unknown
+     * group" default of 3 units instead of being excluded, phantom-padding
+     * the total further.
      */
     private function userAggregate(int $userId, array $excludeIds, array $groups): array
     {
-        $rows = (new FacultyAssignmentModel())->where('user_id', $userId)->findAll();
+        $activeTerm = (new AcademicYearModel())->activeFormatted();
+        $rows       = $activeTerm === null ? [] : (new FacultyAssignmentModel())->where('user_id', $userId)->where('academic_year', $activeTerm)->findAll();
 
         $units    = 0.0;
         $meetings = [];
@@ -631,10 +645,26 @@ class TeachingLoads extends BaseController
      * Group plotted schedule rows into loads: one per subject per section,
      * with meeting days combined (e.g. "Mon, Wed") and raw meeting times kept
      * for conflict checks.
+     *
+     * Scoped to the active academic term — previously unfiltered, so a
+     * class plotted for ANY past, future, or test term stayed on every
+     * faculty member's dashboard forever regardless of what's actually
+     * active now (confirmed: a faculty member saw a class plotted for a
+     * future-dated test term keep showing as "My Assignments" after the
+     * term was rolled back). No active term at all means nothing to show,
+     * not everything — same fail-closed convention as the rest of this
+     * codebase's term-scoped reads.
      */
     private function loadGroups(): array
     {
+        $activeTerm = (new AcademicYearModel())->activeFormatted();
+
+        if ($activeTerm === null) {
+            return [];
+        }
+
         $rows = (new PlottedScheduleModel())
+            ->where('academic_year', $activeTerm)
             ->orderBy('section')
             ->orderBy('subject_code')
             ->orderBy('day')
