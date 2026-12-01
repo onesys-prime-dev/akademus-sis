@@ -63,6 +63,7 @@ class StudentEnlistment extends BaseController
                 'dueSubjects'        => [],
                 'blockedSubjects'    => [],
                 'exceptionRequests'  => [],
+                'conversionFailures' => [],
                 'eligible'           => true,
                 'balance'            => 0.0,
                 'cap'                => (int) (setting('Academic.maxStudentUnits') ?? 24),
@@ -79,6 +80,10 @@ class StudentEnlistment extends BaseController
         $enlistment = $model->openOrCreate((int) $student['student_id'], $enlistTerm);
         $items      = $model->itemsFor((int) $enlistment['id']);
         $unitsUsed  = array_sum(array_column($items, 'units'));
+
+        $conversionFailures = $enlistment['conversion_failures'] !== null
+            ? (json_decode($enlistment['conversion_failures'], true) ?? [])
+            : [];
 
         $programName = $student['program_id'] !== null ? CollegeModel::programNameById((int) $student['program_id']) : null;
         $dueSubjects = [];
@@ -177,6 +182,7 @@ class StudentEnlistment extends BaseController
             'dueSubjects' => $dueSubjects,
             'blockedSubjects'   => $blockedSubjects,
             'exceptionRequests' => $exceptionRequests,
+            'conversionFailures' => $conversionFailures,
             'eligible'    => $eligible,
             'balance'     => $balance,
             'cap'         => (int) (setting('Academic.maxStudentUnits') ?? 24),
@@ -303,16 +309,18 @@ class StudentEnlistment extends BaseController
             return redirect()->to('/student/enlistment')->with('errors', ['No upcoming term to request against.']);
         }
 
-        $type        = (string) $this->request->getPost('type');
-        $subjectCode = (string) $this->request->getPost('subject_code');
-        $reason      = (string) $this->request->getPost('reason');
+        $type           = (string) $this->request->getPost('type');
+        $subjectCode    = (string) $this->request->getPost('subject_code');
+        $reason         = (string) $this->request->getPost('reason');
+        $requestedUnits = (string) $this->request->getPost('requested_units');
 
         $result = (new EnlistmentExceptionRequestModel())->request(
             (int) $student['student_id'],
             $enlistTerm,
             $type,
             $subjectCode !== '' ? $subjectCode : null,
-            $reason
+            $reason,
+            $requestedUnits !== '' ? (float) $requestedUnits : null
         );
 
         if (! $result['ok']) {

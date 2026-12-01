@@ -31,6 +31,7 @@ class StudentEnlistmentModel extends Model
         'dean_noted_by', 'dean_noted_at', 'dean_notes',
         'registrar_approved_by', 'registrar_approved_at', 'registrar_notes',
         'returned_by', 'returned_by_role', 'returned_at', 'return_notes',
+        'conversion_failures',
     ];
 
     protected $useTimestamps = true;
@@ -119,14 +120,17 @@ class StudentEnlistmentModel extends Model
         $sum   = (float) ($this->db->table('enlistment_items')->selectSum('units')->where('enlistment_id', $enlistmentId)->get()->getRowArray()['units'] ?? 0);
 
         // An approved overload exception request (see
-        // EnlistmentExceptionRequestModel) lifts the cap entirely for this
-        // student/term, rather than raising it by some unspecified amount —
-        // the chairperson who approves it can already see the student's
-        // full cart and stated reason before deciding to approve at all.
-        $overloadApproved = (new EnlistmentExceptionRequestModel())->hasApprovedOverload((int) $enlistment['student_id'], $enlistment['academic_year']);
+        // EnlistmentExceptionRequestModel) raises the cap by exactly the
+        // amount the student asked for and the dean approved — not an
+        // unlimited bypass. Zero when there's no approved overload at all,
+        // so the ordinary cap applies unchanged.
+        $overloadUnits = (new EnlistmentExceptionRequestModel())->approvedOverloadUnits((int) $enlistment['student_id'], $enlistment['academic_year']);
+        $effectiveCap  = $cap + $overloadUnits;
 
-        if (! $overloadApproved && $sum + $units > $cap) {
-            return ['ok' => false, 'error' => "Adding {$subjectCode} ({$units} units) would exceed the {$cap}-unit cap for this term."];
+        if ($sum + $units > $effectiveCap) {
+            $capNote = $overloadUnits > 0 ? " ({$cap}-unit cap + {$overloadUnits} approved overload)" : '';
+
+            return ['ok' => false, 'error' => "Adding {$subjectCode} ({$units} units) would exceed the {$effectiveCap}-unit cap for this term{$capNote}."];
         }
 
         try {
@@ -317,6 +321,19 @@ class StudentEnlistmentModel extends Model
      * for every item that converts — the spec's "Finance: triggers tuition
      * assessment" with no new Finance code.
      *
+     * Two fixes layered on top of the original per-item loop:
+     *  - Corequisite pairs aren't left split. If subject A converts but its
+     *    configured corequisite partner B (also in this same cart) fails —
+     *    e.g. B's section filled up during the days this cart spent in
+     *    review — A is immediately dropped again rather than left enrolled
+     *    without the pair it was only ever allowed in alongside. The
+     *    partner's actual error is preserved; A's own failure reads
+     *    "corequisite partner failed to enroll."
+     *  - A partial result (some items converted, others didn't) is
+     *    persisted to conversion_failures (JSON), not just a one-time
+     *    notification — so the Enlistment page itself can keep showing
+     *    exactly what didn't make it, not only "you're enrolled."
+     *
      * @return array{ok: bool, error?: string, enrolled?: list<string>, failed?: list<array{subject_code: string, error: string}>}
      */
     public function registrarApprove(int $id, int $registrarId, ?string $notes = null): array
@@ -343,6 +360,7 @@ class StudentEnlistmentModel extends Model
         $enrollmentModel = new EnrollmentModel();
         $enrolled       = [];
         $failed         = [];
+        $enrollmentIdByCode = [];
 
         foreach ($items as $item) {
             $result = $enrollmentModel->enrollOne(
@@ -356,13 +374,67 @@ class StudentEnlistmentModel extends Model
 
             if ($result['ok']) {
                 $enrolled[] = $item['subject_code'];
+                $enrollmentIdByCode[$item['subject_code']] = (int) $result['enrollment_id'];
             } else {
                 $failed[] = ['subject_code' => $item['subject_code'], 'error' => $result['error']];
             }
         }
 
+        if ($enrolled !== [] && $failed !== []) {
+            $cartCodes   = array_column($items, 'subject_code');
+            $failedCodes = array_column($failed, 'subject_code');
+            $subjects    = new SubjectModel();
+
+            foreach ($enrolled as $code) {
+                $subject = $subjects->where('subject_code', $code)->first();
+
+                if ($subject === null) {
+                    continue;
+                }
+
+                $coreqIds = array_column((new SubjectCorequisiteModel())->where('subject_id', $subject['subject_id'])->findAll(), 'corequisite_subject_id');
+
+                if ($coreqIds === []) {
+                    continue;
+                }
+
+                $coreqCodes = array_column($subjects->whereIn('subject_id', $coreqIds)->findAll(), 'subject_code');
+
+                // Only a partner that was ALSO in this very cart counts —
+                // a corequisite already satisfied another way (passed,
+                // already enrolled elsewhere) genuinely isn't this cart's
+                // problem to fix.
+                $splitPartner = null;
+
+                foreach ($coreqCodes as $partnerCode) {
+                    if (in_array($partnerCode, $cartCodes, true) && in_array($partnerCode, $failedCodes, true)) {
+                        $splitPartner = $partnerCode;
+                        break;
+                    }
+                }
+
+                if ($splitPartner === null) {
+                    continue;
+                }
+
+                $enrollmentModel->drop(
+                    $enrollmentIdByCode[$code],
+                    "Corequisite partner {$splitPartner} failed to enroll during final conversion.",
+                    $registrarId,
+                    (int) $student['user_id'],
+                    true
+                );
+
+                $enrolled = array_values(array_diff($enrolled, [$code]));
+                $failed[] = ['subject_code' => $code, 'error' => "Corequisite partner {$splitPartner} failed to enroll."];
+            }
+        }
+
         $finalStatus = $enrolled !== [] ? 'enrolled' : 'conversion_failed';
-        $this->update($id, ['status' => $finalStatus]);
+        $this->update($id, [
+            'status'              => $finalStatus,
+            'conversion_failures' => $failed !== [] ? json_encode($failed) : null,
+        ]);
 
         (new AuditLogModel())->record(
             'enlistment.' . $finalStatus,

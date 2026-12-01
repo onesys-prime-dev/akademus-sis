@@ -26,7 +26,7 @@ class EnlistmentExceptionRequestModel extends Model
     protected $primaryKey = 'id';
 
     protected $allowedFields = [
-        'student_id', 'academic_year', 'type', 'subject_code', 'reason',
+        'student_id', 'academic_year', 'type', 'subject_code', 'requested_units', 'reason',
         'status', 'decided_by', 'decided_by_role', 'decided_at', 'decision_notes',
     ];
 
@@ -38,7 +38,7 @@ class EnlistmentExceptionRequestModel extends Model
     /**
      * @return array{ok: bool, error?: string, id?: int}
      */
-    public function request(int $studentId, string $academicYear, string $type, ?string $subjectCode, string $reason): array
+    public function request(int $studentId, string $academicYear, string $type, ?string $subjectCode, string $reason, ?float $requestedUnits = null): array
     {
         if (! in_array($type, self::TYPES, true)) {
             return ['ok' => false, 'error' => 'Invalid request type.'];
@@ -46,6 +46,14 @@ class EnlistmentExceptionRequestModel extends Model
 
         if ($type === 'prerequisite' && ($subjectCode === null || trim($subjectCode) === '')) {
             return ['ok' => false, 'error' => 'A subject is required for a prerequisite exception request.'];
+        }
+
+        // An overload grant is now a bounded "+N units" amount, not an
+        // unlimited bypass of the cap — the student states exactly how
+        // many extra units they need, and that's exactly what approving
+        // grants (see approvedOverloadUnits()).
+        if ($type === 'overload' && ($requestedUnits === null || $requestedUnits <= 0)) {
+            return ['ok' => false, 'error' => 'State how many extra units you need.'];
         }
 
         if (trim($reason) === '') {
@@ -56,6 +64,45 @@ class EnlistmentExceptionRequestModel extends Model
 
         if ($student === null) {
             return ['ok' => false, 'error' => 'Student not found.'];
+        }
+
+        // Guards against a bogus/arbitrary subject_code reaching the
+        // chairperson's queue with nothing to cross-check it against —
+        // previously this only validated that SOME non-empty string was
+        // given. Must be a real subject, belong to the student's own
+        // assigned curriculum, and not already satisfied by a locked
+        // passing grade (which would make the whole request moot).
+        if ($type === 'prerequisite') {
+            $subject = (new SubjectModel())->where('subject_code', $subjectCode)->first();
+
+            if ($subject === null) {
+                return ['ok' => false, 'error' => 'That subject does not exist.'];
+            }
+
+            if ($student['curriculum_id'] === null) {
+                return ['ok' => false, 'error' => 'No curriculum is assigned to your record — contact the registrar.'];
+            }
+
+            $inCurriculum = db_connect()->table('curriculum_subjects')
+                ->where('curriculum_id', $student['curriculum_id'])
+                ->where('subject_id', $subject['subject_id'])
+                ->where('is_active', 1)
+                ->countAllResults() > 0;
+
+            if (! $inCurriculum) {
+                return ['ok' => false, 'error' => 'That subject is not part of your curriculum.'];
+            }
+
+            $alreadyPassed = db_connect()->table('grades')
+                ->where('user_id', $student['user_id'])
+                ->where('subject_code', $subjectCode)
+                ->where('status', 'locked')
+                ->where('is_passing', 1)
+                ->countAllResults() > 0;
+
+            if ($alreadyPassed) {
+                return ['ok' => false, 'error' => 'You already have a passing grade for that subject.'];
+            }
         }
 
         $duplicate = $this->where('student_id', $studentId)
@@ -72,12 +119,13 @@ class EnlistmentExceptionRequestModel extends Model
         }
 
         $this->insert([
-            'student_id'    => $studentId,
-            'academic_year' => $academicYear,
-            'type'          => $type,
-            'subject_code'  => $type === 'prerequisite' ? $subjectCode : null,
-            'reason'        => trim($reason),
-            'status'        => 'pending',
+            'student_id'      => $studentId,
+            'academic_year'   => $academicYear,
+            'type'            => $type,
+            'subject_code'    => $type === 'prerequisite' ? $subjectCode : null,
+            'requested_units' => $type === 'overload' ? $requestedUnits : null,
+            'reason'          => trim($reason),
+            'status'          => 'pending',
         ]);
 
         $id = $this->getInsertID();
@@ -104,8 +152,9 @@ class EnlistmentExceptionRequestModel extends Model
      * grant() — the exact mechanism a chairperson's manual grant already
      * uses, so a request-approved subject is indistinguishable downstream
      * from a staff-initiated one. For an 'overload' request there is no
-     * second table to feed; this row's own 'approved' status (checked by
-     * hasApprovedOverload()) is the bypass itself.
+     * second table to feed; this row's own 'approved' status and
+     * requested_units amount (summed by approvedOverloadUnits()) are the
+     * grant itself.
      *
      * @return array{ok: bool, error?: string}
      */
@@ -165,7 +214,7 @@ class EnlistmentExceptionRequestModel extends Model
                 (int) $student['user_id'],
                 'enlistment.exception_approved',
                 $request['type'] === 'overload'
-                    ? "Your overload request for {$request['academic_year']} was approved."
+                    ? "Your overload request for {$request['requested_units']} extra unit(s) in {$request['academic_year']} was approved."
                     : "Your prerequisite exception for {$request['subject_code']} was approved.",
                 site_url('student/enlistment')
             );
@@ -226,16 +275,23 @@ class EnlistmentExceptionRequestModel extends Model
     }
 
     /**
-     * Whether this student has an approved overload bypass for this term —
-     * checked by StudentEnlistmentModel::addItem() in place of the unit cap.
+     * Total extra units this student has been approved for this term —
+     * summed across every approved 'overload' row, since a student could
+     * have asked for (and been granted) more than once. Added on top of
+     * the standard cap by StudentEnlistmentModel::addItem(); zero means no
+     * approved overload at all (the ordinary cap applies unchanged).
      */
-    public function hasApprovedOverload(int $studentId, string $academicYear): bool
+    public function approvedOverloadUnits(int $studentId, string $academicYear): float
     {
-        return $this->where('student_id', $studentId)
+        $total = $this->selectSum('requested_units')
+            ->where('student_id', $studentId)
             ->where('academic_year', $academicYear)
             ->where('type', 'overload')
             ->where('status', 'approved')
-            ->countAllResults() > 0;
+            ->get()
+            ->getRowArray()['requested_units'] ?? 0;
+
+        return (float) $total;
     }
 
     /**

@@ -244,7 +244,7 @@ $STATUS_LABELS = [
                 <?php if ($exceptionRequests !== []): ?>
                     <div class="en-table-scroll" style="margin-bottom:14px;">
                     <table class="ac-table en-mini-table">
-                        <thead><tr><th>Type</th><th>Subject</th><th>Reason</th><th>Status</th></tr></thead>
+                        <thead><tr><th>Type</th><th>Subject / Units</th><th>Reason</th><th>Status</th></tr></thead>
                         <tbody>
                         <?php foreach ($exceptionRequests as $req): ?>
                             <?php
@@ -252,7 +252,7 @@ $STATUS_LABELS = [
                             ?>
                             <tr>
                                 <td data-label="Type"><?= $req['type'] === 'overload' ? 'Overload' : 'Prerequisite' ?></td>
-                                <td data-label="Subject"><?= esc($req['subject_code'] ?? '—') ?></td>
+                                <td data-label="Subject / Units"><?= $req['type'] === 'overload' ? esc($req['requested_units']) . ' extra unit(s)' : esc($req['subject_code'] ?? '—') ?></td>
                                 <td data-label="Reason"><?= esc($req['reason']) ?></td>
                                 <td data-label="Status"><span class="ac-pill <?= esc($statusClass) ?>"><?= esc(ucfirst($req['status'])) ?></span></td>
                             </tr>
@@ -300,6 +300,7 @@ $STATUS_LABELS = [
                             <form method="post" action="<?= site_url('student/enlistment/request-exception') ?>" class="en-submit-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="type" value="overload">
+                                <input type="number" step="0.5" min="0.5" name="requested_units" placeholder="Extra units needed" required style="width:140px; padding:8px 10px; border:1px solid #ccd7e8; border-radius:6px; font-size:12.5px;">
                                 <input type="text" name="reason" placeholder="Reason for requesting an overload" required style="flex:1; min-width:220px; padding:8px 10px; border:1px solid #ccd7e8; border-radius:6px; font-size:12.5px;">
                                 <button type="submit" class="ac-btn-outline">Request Overload</button>
                             </form>
@@ -382,6 +383,18 @@ $STATUS_LABELS = [
                 <h3>You're enrolled</h3>
                 <p>Your approved subjects are now on <a href="<?= site_url('student/schedule') ?>">My Schedule</a>, and your tuition assessment is on <a href="<?= site_url('student/tuition') ?>">Tuition &amp; Fees</a>.</p>
             </div>
+            <?php if (! empty($conversionFailures)): ?>
+                <div class="en-splash en-splash--blocked" style="margin-top:12px;">
+                    <span class="material-symbols-outlined en-splash__icon" aria-hidden="true">error</span>
+                    <h3>Some subjects could not be enrolled</h3>
+                    <p>Everything else on your cart went through, but the following didn't make it — contact the registrar if you need another section:</p>
+                    <ul style="text-align:left; margin:8px auto 0; max-width:480px;">
+                        <?php foreach ($conversionFailures as $cf): ?>
+                            <li><strong><?= esc($cf['subject_code']) ?></strong> — <?= esc($cf['error']) ?></li>
+                        <?php endforeach ?>
+                    </ul>
+                </div>
+            <?php endif ?>
             <div class="en-splash-actions">
                 <a href="<?= site_url('student/enlistment/print-form') ?>" target="_blank" class="ac-btn ac-btn-primary">Print Student Form</a>
             </div>
@@ -390,7 +403,16 @@ $STATUS_LABELS = [
         <div class="en-splash en-splash--blocked">
             <span class="material-symbols-outlined en-splash__icon" aria-hidden="true">error</span>
             <h3>Could not complete enrollment</h3>
-            <p>Your enlistment was approved but could not be converted to enrollments. Check your notifications for details, or contact the registrar.</p>
+            <p>Your enlistment was approved but could not be converted to enrollments:</p>
+            <?php if (! empty($conversionFailures)): ?>
+                <ul style="text-align:left; margin:8px auto 0; max-width:480px;">
+                    <?php foreach ($conversionFailures as $cf): ?>
+                        <li><strong><?= esc($cf['subject_code']) ?></strong> — <?= esc($cf['error']) ?></li>
+                    <?php endforeach ?>
+                </ul>
+            <?php else: ?>
+                <p>Check your notifications for details, or contact the registrar.</p>
+            <?php endif ?>
         </div>
     <?php endif ?>
 

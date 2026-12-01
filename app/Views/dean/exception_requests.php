@@ -38,6 +38,7 @@
                 <tr>
                     <th>Student</th>
                     <th>Program</th>
+                    <th>Extra Units</th>
                     <th>Reason</th>
                     <th>Term</th>
                     <th>Decision</th>
@@ -48,6 +49,7 @@
                     <tr>
                         <td><span class="ac-cell-bold"><?= esc($req['student_name']) ?></span><br><span style="color:var(--color-text-secondary); font-size:12px;"><?= esc($req['student_number'] ?? '—') ?></span></td>
                         <td><?= esc($req['program_code'] ?? '—') ?></td>
+                        <td><?= esc($req['requested_units']) ?></td>
                         <td style="max-width:280px;"><?= esc($req['reason']) ?></td>
                         <td><?= esc($req['academic_year']) ?></td>
                         <td>
