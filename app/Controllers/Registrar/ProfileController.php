@@ -70,7 +70,7 @@ class ProfileController extends BaseController
         }
 
         // Names appear on other roles' pages; keep markup characters out at the source.
-        if (preg_match('/[<>"`\\]/', $username) === 1) {
+        if (preg_match('/[<>"`\\\\]/', $username) === 1) {
             return redirect()->back()->with('errors', ['Name cannot contain < > " ` or \ characters.']);
         }
 

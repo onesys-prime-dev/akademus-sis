@@ -1033,6 +1033,7 @@ class ChairpersonController extends BaseController
 
         if (! $approve) {
             $swaps->update($swapId, ['status' => 'rejected']);
+            $this->audit('swaps.rejected', 'swap_request', $swapId, ['status' => 'accepted'], ['status' => 'rejected']);
 
             $notifications = new NotificationModel();
             $notifications->notify((int) $swap['requester_id'], 'swap_rejected', "Your swap request for {$offered['subject_code']} was rejected by your chairperson.", site_url('faculty/dashboard'));
@@ -1102,6 +1103,21 @@ class ChairpersonController extends BaseController
         $db->transComplete();
 
         if ($db->transStatus() !== false) {
+            $this->audit('swaps.approved', 'swap_request', $swapId,
+                [
+                    'offered_assignment_id'   => (int) $offered['assignment_id'],
+                    'offered_from_user'       => (int) $offered['user_id'],
+                    'requested_assignment_id' => $requested !== null ? (int) $requested['assignment_id'] : null,
+                    'requested_from_user'     => $requested !== null ? (int) $requested['user_id'] : null,
+                ],
+                [
+                    'offered_assignment_id'   => (int) $offered['assignment_id'],
+                    'offered_to_user'         => (int) $swap['target_id'],
+                    'requested_assignment_id' => $requested !== null ? (int) $requested['assignment_id'] : null,
+                    'requested_to_user'       => $requested !== null ? (int) $swap['requester_id'] : null,
+                ]
+            );
+
             $notifications = new NotificationModel();
             $notifications->notify((int) $swap['requester_id'], 'swap_approved', "Your swap for {$offered['subject_code']} was approved — loads transferred.", site_url('faculty/dashboard'));
             $notifications->notify((int) $swap['target_id'], 'swap_approved', "Your swap for {$offered['subject_code']} was approved — loads transferred.", site_url('faculty/dashboard'));
@@ -1202,6 +1218,8 @@ class ChairpersonController extends BaseController
             'reviewed_by' => (int) auth()->id(),
             'reviewed_at' => date('Y-m-d H:i:s'),
         ]);
+
+        $this->audit('change_requests.' . $newStatus, 'faculty_change_request', $requestId, ['status' => $request['status']], ['status' => $newStatus]);
 
         if ($newStatus === 'approved' || $newStatus === 'rejected') {
             (new NotificationModel())->notify(
@@ -2454,6 +2472,8 @@ class ChairpersonController extends BaseController
             return $this->fail("{$overrideSubjectCode} is owned by another department — only that department may assign its faculty.");
         }
 
+        $reason = isset($payload['reason']) && $payload['reason'] !== '' ? mb_substr((string) $payload['reason'], 0, 255) : null;
+
         (new FacultyOverrideModel())->insert([
             'chairperson_id' => (int) auth()->id(),
             'faculty_id'     => (int) $payload['faculty_id'],
@@ -2466,8 +2486,17 @@ class ChairpersonController extends BaseController
             'start_time'     => (string) $payload['start'],
             'end_time'       => (string) $payload['end'],
             'conflict_type'  => (string) $payload['conflict_type'],
-            'reason'         => isset($payload['reason']) && $payload['reason'] !== '' ? mb_substr((string) $payload['reason'], 0, 255) : null,
+            'reason'         => $reason,
         ]);
+
+        // faculty_assignment_overrides itself is written to nowhere else in
+        // the app and read from nowhere at all — mirrored into AuditLogModel
+        // too so this is actually visible on Admin > Audit Logs instead of
+        // being permanently write-only.
+        $this->audit('faculty_overrides.recorded', 'faculty_assignment_override', (int) $payload['faculty_id'], null, [
+            'subject_code'  => $overrideSubjectCode,
+            'conflict_type' => (string) $payload['conflict_type'],
+        ], $reason);
 
         return $this->response->setJSON(['ok' => true]);
     }

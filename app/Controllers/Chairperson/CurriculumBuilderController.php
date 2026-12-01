@@ -4,6 +4,7 @@ namespace App\Controllers\Chairperson;
 
 use App\Controllers\BaseController;
 use App\Libraries\SchedulingAuthorization;
+use App\Models\AuditLogModel;
 use App\Models\CurriculumModel;
 use App\Models\CurriculumSubjectModel;
 use App\Models\SubjectModel;
@@ -182,6 +183,13 @@ class CurriculumBuilderController extends BaseController
             'is_active'     => 1,
         ]);
 
+        $this->audit('curriculum_subjects.added', $curriculumSubjects->getInsertID(), null, [
+            'curriculum_id' => $curriculumId,
+            'subject_code'  => $subject['subject_code'],
+            'year_level'    => $yearLevel,
+            'semester'      => $semester,
+        ]);
+
         return $this->response->setJSON(['ok' => true]);
     }
 
@@ -201,6 +209,8 @@ class CurriculumBuilderController extends BaseController
         }
 
         (new CurriculumSubjectModel())->delete((int) $curriculumSubjectId);
+
+        $this->audit('curriculum_subjects.removed', (int) $curriculumSubjectId, $row, null);
 
         return $this->response->setJSON(['ok' => true]);
     }
@@ -222,12 +232,21 @@ class CurriculumBuilderController extends BaseController
 
         $payload = $this->request->getJSON(true) ?? [];
         $isLab   = $payload['is_laboratory'] ?? null;
+        $newIsLab = $isLab === null ? null : (bool) $isLab;
 
         (new CurriculumSubjectModel())->update((int) $curriculumSubjectId, [
-            'is_laboratory' => $isLab === null ? null : (bool) $isLab,
+            'is_laboratory' => $newIsLab,
         ]);
 
+        $this->audit('curriculum_subjects.classification_changed', (int) $curriculumSubjectId,
+            ['is_laboratory' => $row['is_laboratory']], ['is_laboratory' => $newIsLab]);
+
         return $this->response->setJSON(['ok' => true]);
+    }
+
+    private function audit(string $action, $entityId, ?array $before, ?array $after): void
+    {
+        (new AuditLogModel())->record($action, 'curriculum_subject', $entityId, $before, $after, null, (int) auth()->id(), 'chairperson');
     }
 
     /**

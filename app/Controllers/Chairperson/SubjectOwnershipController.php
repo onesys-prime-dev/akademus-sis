@@ -5,6 +5,7 @@ namespace App\Controllers\Chairperson;
 use App\Controllers\BaseController;
 use App\Libraries\AcademicHourResolver;
 use App\Libraries\SchedulingAuthorization;
+use App\Models\AuditLogModel;
 use App\Models\PlottedScheduleModel;
 use App\Models\SubjectModel;
 use App\Models\SubjectCorequisiteModel;
@@ -201,6 +202,8 @@ class SubjectOwnershipController extends BaseController
 
         $rows = array_map(fn ($rowId) => $this->toCatalogRow($subjects->find($rowId)), array_filter([$lecId, $labId]));
 
+        $this->audit('subjects.created', $lecId ?? $labId, null, ['code' => $code, 'title' => $title, 'department_id' => $subDeptId]);
+
         return $this->response->setJSON(['ok' => true, 'rows' => array_values($rows)]);
     }
 
@@ -278,6 +281,8 @@ class SubjectOwnershipController extends BaseController
         ]));
         $rows = array_map(fn ($rowId) => $this->toCatalogRow($subjects->find($rowId)), $touchedIds);
 
+        $this->audit('subjects.updated', (int) $id, ['title' => $existing['subject_name']], ['title' => $title]);
+
         return $this->response->setJSON(['ok' => true, 'rows' => array_values($rows)]);
     }
 
@@ -310,6 +315,9 @@ class SubjectOwnershipController extends BaseController
         foreach ($rows as $row) {
             $subjects->update($row['subject_id'], ['is_active' => $turningOn ? 1 : 0]);
         }
+
+        $this->audit($turningOn ? 'subjects.activated' : 'subjects.deactivated', (int) $id,
+            ['is_active' => (int) $existing['is_active']], ['is_active' => $turningOn ? 1 : 0]);
 
         return $this->response->setJSON(['ok' => true]);
     }
@@ -365,6 +373,8 @@ class SubjectOwnershipController extends BaseController
             return $this->fail($result['error']);
         }
 
+        $this->audit('subject_prerequisites.added', (int) $id, null, ['prerequisite_subject_id' => $prerequisiteId]);
+
         return $this->response->setJSON(['ok' => true]);
     }
 
@@ -381,6 +391,8 @@ class SubjectOwnershipController extends BaseController
         if (! $removed) {
             return $this->fail('That prerequisite was not set.');
         }
+
+        $this->audit('subject_prerequisites.removed', (int) $id, ['prerequisite_subject_id' => (int) $prerequisiteId], null);
 
         return $this->response->setJSON(['ok' => true]);
     }
@@ -417,6 +429,8 @@ class SubjectOwnershipController extends BaseController
             return $this->fail($result['error']);
         }
 
+        $this->audit('subject_corequisites.added', (int) $id, null, ['corequisite_subject_id' => $corequisiteId]);
+
         return $this->response->setJSON(['ok' => true]);
     }
 
@@ -433,6 +447,8 @@ class SubjectOwnershipController extends BaseController
         if (! $removed) {
             return $this->fail('That corequisite was not set.');
         }
+
+        $this->audit('subject_corequisites.removed', (int) $id, ['corequisite_subject_id' => (int) $corequisiteId], null);
 
         return $this->response->setJSON(['ok' => true]);
     }
@@ -598,5 +614,10 @@ class SubjectOwnershipController extends BaseController
     private function fail(string $message)
     {
         return $this->response->setStatusCode(400)->setJSON(['ok' => false, 'error' => $message]);
+    }
+
+    private function audit(string $action, $entityId, ?array $before, ?array $after): void
+    {
+        (new AuditLogModel())->record($action, 'subject', $entityId, $before, $after, null, (int) auth()->id(), 'chairperson');
     }
 }

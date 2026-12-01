@@ -196,6 +196,12 @@ class RoomController extends BaseController
             ->with('message', 'Room updated successfully.');
     }
 
+    /**
+     * Refuses while any class is still plotted into this room — the same
+     * "deliberate two-step" convention deleteFloor() already uses above,
+     * rather than deleting through a room still in use and leaving
+     * chairpersons to discover a "room no longer available" warning later.
+     */
     public function delete($id)
     {
         $room = $this->roomModel->find($id);
@@ -206,17 +212,17 @@ class RoomController extends BaseController
 
         $inUse = db_connect()->table('plotted_schedules')->where('room', $room['name'])->countAllResults();
 
-        $this->roomModel->delete($id);
-
-        $message = "{$room['name']} deleted.";
-
         if ($inUse > 0) {
-            $message .= " {$inUse} plotted class" . ($inUse === 1 ? ' is' : 'es are') . ' still scheduled in it; chairpersons will see a "room no longer available" warning and can move them.';
+            return redirect()
+                ->to('/admin/rooms?floor=' . urlencode($room['floor']))
+                ->with('errors', ['room' => "{$room['name']} still has {$inUse} plotted class" . ($inUse === 1 ? '' : 'es') . '. Move or remove them from the schedule first, then delete the room.']);
         }
+
+        $this->roomModel->delete($id);
 
         return redirect()
             ->to('/admin/rooms?floor=' . urlencode($room['floor']))
-            ->with('message', $message);
+            ->with('message', "{$room['name']} deleted.");
     }
 
     public function toggleStatus($id)

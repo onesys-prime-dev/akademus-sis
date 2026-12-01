@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Libraries\RegistrarPortal;
 use App\Libraries\TermRolloverService;
 use App\Models\AcademicYearModel;
+use App\Models\AuditLogModel;
 
 class AcademicYearController extends BaseController
 {
@@ -119,7 +120,26 @@ class AcademicYearController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        $current = $this->ayModel->activeRow();
+
         $this->ayModel->setActive($id);
+
+        // The single highest-blast-radius action in the system — every
+        // portal's "what term is this" gates off is_active — so it's logged
+        // here too, not just on TermRolloverService's readiness-checked
+        // path (academic_year.closed/academic_year.activated). This is the
+        // blunt manual override with none of that path's blocker checks,
+        // which makes the audit trail more important, not less.
+        (new AuditLogModel())->record(
+            'academic_year.activated',
+            'academic_year',
+            (int) $id,
+            $current !== null ? ['ay_id' => (int) $current['ay_id']] : null,
+            ['ay_id' => (int) $id],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/academic-years')
@@ -146,6 +166,17 @@ class AcademicYearController extends BaseController
         }
 
         $to = $result['to'];
+
+        (new AuditLogModel())->record(
+            'academic_year.activated',
+            'academic_year',
+            (int) $to['ay_id'],
+            $result['from'] !== null ? ['ay_id' => (int) $result['from']['ay_id']] : null,
+            ['ay_id' => (int) $to['ay_id']],
+            'Synced to today\'s date',
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/academic-years')

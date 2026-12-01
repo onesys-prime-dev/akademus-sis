@@ -113,7 +113,7 @@ class FinanceController extends BaseController
             return redirect()->back()->with('errors', ['Name is required (max 100 characters).']);
         }
 
-        if (preg_match('/[<>"`\\]/', $username) === 1) {
+        if (preg_match('/[<>"`\\\\]/', $username) === 1) {
             return redirect()->back()->with('errors', ['Name cannot contain < > " ` or \ characters.']);
         }
 

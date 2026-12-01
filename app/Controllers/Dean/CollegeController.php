@@ -615,6 +615,17 @@ class CollegeController extends BaseController
         if ((int) $user->sub_department_id === (int) $id) {
             $db->table('users')->where('id', $user->id)->update(['sub_department_id' => null]);
         } else {
+            $delegated = $db->table('department_schedulers')
+                ->where('department_id', $id)
+                ->where('user_id', $userId)
+                ->countAllResults();
+
+            if ($delegated === 0) {
+                return redirect()
+                    ->to("/dean/college/departments/{$id}")
+                    ->with('errors', ['chair' => "{$user->username} isn't currently chairing {$department['name']} (primary or delegated) — nothing to remove."]);
+            }
+
             $db->table('department_schedulers')
                 ->where('department_id', $id)
                 ->where('user_id', $userId)
