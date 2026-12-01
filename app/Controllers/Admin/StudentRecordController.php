@@ -69,6 +69,12 @@ class StudentRecordController extends BaseController
         $page         = max(1, min($page, $totalPages));
         $students     = array_slice($allStudents, ($page - 1) * $perPage, $perPage);
 
+        // Cheap in-memory counts over the already-filtered-but-unpaginated
+        // list — no second query. Scoped to whatever filter is active, so
+        // these read as "within your current view," not an institution-wide
+        // figure that would silently disagree with the table below it.
+        $activeCount = count(array_filter($allStudents, static fn (array $s): bool => $s['student_status'] === 'active'));
+
         return view('admin/students/index', [
             'pageTitle'     => 'Student Records',
             'students'      => $students,
@@ -79,6 +85,7 @@ class StudentRecordController extends BaseController
             'page'          => $page,
             'totalPages'    => $totalPages,
             'totalStudents' => $totalStudents,
+            'activeCount'   => $activeCount,
             'perPage'       => $perPage,
         ] + $this->shell());
     }

@@ -1,0 +1,31 @@
+/* Admin/Registrar > Student Records — stays inside the app's own existing
+   design language (ac-page-header, ac-stat-grid, ac-metric-card,
+   ac-dtable.ac-utable) rather than inventing a separate look. */
+
+.sr-page {
+    --sr-ink: var(--color-text-primary); --sr-muted: var(--color-text-secondary); --sr-line: var(--color-border);
+    --sr-radius-card: 14px;
+    --sr-shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 6px 16px -10px rgba(16, 24, 40, .08);
+    --sr-shadow-card-hover: 0 2px 4px rgba(16, 24, 40, .05), 0 12px 28px -12px rgba(16, 24, 40, .12);
+    --sr-ease: cubic-bezier(.4, 0, .2, 1); --sr-t: 160ms var(--sr-ease);
+    color: var(--sr-ink);
+}
+
+.sr-page .ac-metric-card { border-radius: var(--sr-radius-card); box-shadow: var(--sr-shadow-card); transition: box-shadow var(--sr-t), transform var(--sr-t); }
+.sr-page .ac-metric-card:hover { box-shadow: var(--sr-shadow-card-hover); transform: translateY(-1px); }
+.sr-page .ac-dtable { border-radius: var(--sr-radius-card); box-shadow: var(--sr-shadow-card); }
+
+.sr-filter-card {
+    border: 1px solid var(--sr-line); background: #fff; border-radius: var(--sr-radius-card);
+    box-shadow: var(--sr-shadow-card); padding: 20px 22px 22px; margin-bottom: 20px;
+}
+.sr-filter-card__head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.sr-filter-card__head .material-symbols-outlined { color: var(--color-primary); font-size: 18px; }
+.sr-filter-card__label { font-size: 13px; font-weight: 700; color: var(--sr-ink); }
+.sr-filter-form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 12px; align-items: end; }
+@media (max-width: 920px) { .sr-filter-form { grid-template-columns: 1fr 1fr; } }
+
+.sr-empty { padding: 48px 16px; text-align: center; color: var(--sr-muted); }
+.sr-empty .material-symbols-outlined { display: block; margin: 0 auto 10px; font-size: 30px; color: #9aa5b8; }
+.sr-empty p { margin: 0 auto; max-width: 460px; font-size: 12.5px; line-height: 1.6; }
+.sr-empty code { font-size: 11.5px; background: #f5f6f8; padding: 1px 5px; border-radius: 4px; }
