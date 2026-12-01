@@ -40,6 +40,7 @@ class AcademicHealthService
         $this->checkOrphanedSubjectOwnership($findings);
         $this->checkDepartmentsWithoutChairperson($findings);
         $this->checkInactiveProgramsWithHistoricalStudents($findings);
+        $this->checkFacultyAssignmentsForNonActiveTermWithNoEnrollment($findings);
 
         return $findings;
     }
@@ -382,6 +383,56 @@ class AcademicHealthService
                     "Inactive Program \"{$p['program_name']}\" still has {$studentCount} student(s) on record.",
                     'Expected and fine — historical students remain readable. No action needed unless they should be transferred to an active Program.');
             }
+        }
+    }
+
+    /**
+     * A faculty_assignments row for a term other than the currently active
+     * one, whose plotted slot has zero students ever enrolled in it. This
+     * can't distinguish "legitimate early pre-plotting of an upcoming term"
+     * from "leftover test/demo plotting nobody cleaned up" — both look
+     * identical from the data alone — so it's surfaced informational, for a
+     * human to judge, not auto-removed. (See ChairpersonController::sync()'s
+     * own stale-assignment cleanup for the case this does NOT need to catch:
+     * a subject actually removed from the grid during a real save already
+     * deletes its faculty_assignments row there and then.)
+     */
+    private function checkFacultyAssignmentsForNonActiveTermWithNoEnrollment(array &$findings): void
+    {
+        $db         = db_connect();
+        $activeYear = (new \App\Models\AcademicYearModel())->activeFormatted();
+
+        if ($activeYear === null) {
+            return;
+        }
+
+        $rows = $db->table('faculty_assignments fa')
+            ->select('fa.assignment_id, fa.academic_year, fa.program, fa.year_level, fa.section, fa.subject_code, u.username')
+            ->join('users u', 'u.id = fa.user_id', 'left')
+            ->where('fa.academic_year !=', $activeYear)
+            ->get()->getResultArray();
+
+        foreach ($rows as $r) {
+            $sectionRow = $db->table('sections')
+                ->where('academic_year', \App\Models\AcademicYearModel::yearOnly($r['academic_year']))
+                ->where('program', $r['program'])
+                ->where('year_level', $r['year_level'])
+                ->where('section', $r['section'])
+                ->get()->getRowArray();
+
+            $enrolled = $sectionRow === null ? 0 : $db->table('enrollments')
+                ->where('section_id', $sectionRow['section_id'])
+                ->where('subject_code', $r['subject_code'])
+                ->where('academic_year', $r['academic_year'])
+                ->countAllResults();
+
+            if ($enrolled > 0) {
+                continue;
+            }
+
+            $this->add($findings, 'informational', 'scheduling', 'faculty_assignment', (int) $r['assignment_id'],
+                "\"{$r['username']}\" is plotted for {$r['subject_code']} ({$r['program']} · {$r['year_level']} · {$r['section']}, {$r['academic_year']}) — not the currently active term ({$activeYear}) — with zero students ever enrolled in that slot.",
+                'Not necessarily a problem — a chairperson may be legitimately pre-plotting an upcoming term early. Worth a look if this doesn\'t look like near-term planning (e.g. leftover test/demo plotting) — remove it from Schedule Plotting (or delete the plotted_schedules/faculty_assignments rows directly) if so.');
         }
     }
 }
