@@ -213,3 +213,57 @@ window.enhanceSelect = function (select) {
     syncDisabled();
     return { sync: syncLabel, close: close, trigger: trigger };
 };
+
+/**
+ * Auto-enhancement: every `<select class="ac-input">` on the page gets
+ * wrapped automatically, so a page doesn't have to remember to call
+ * enhanceSelect() itself just to get the standard styled dropdown. A page
+ * that needs finer control (e.g. keeping a reference returned by
+ * enhanceSelect()) can still call it manually before this runs — the
+ * dataset.csEnhanced guard inside enhanceSelect makes a repeat call a no-op.
+ *
+ * Excluded: `[multiple]` (no floating-listbox equivalent here) and
+ * `.chair-picker__native` (already hidden/driven by its own bespoke
+ * search-picker in chair-assignment.js — wrapping it too would stack a
+ * second, redundant trigger button next to that picker's UI).
+ */
+(function () {
+    var SELECTOR = 'select.ac-input:not([multiple]):not(.chair-picker__native)';
+    var autoId = 0;
+
+    function enhanceAll(root) {
+        root.querySelectorAll(SELECTOR).forEach(function (sel) {
+            // enhanceSelect() derives the trigger's id from select.id (falling
+            // back to the same literal 'csSelect' for every id-less select),
+            // which only stayed unique before because each page hand-picked
+            // which selects to enhance and gave them ids. Auto-enhancing every
+            // match means several id-less selects can now land on one page
+            // (e.g. a form with 3+ untitled filter selects), so give each one
+            // a distinct generated id first rather than let them collide.
+            if (!sel.id) sel.id = 'csAuto' + (++autoId);
+            window.enhanceSelect(sel);
+        });
+    }
+
+    function boot() { enhanceAll(document); }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
+
+    // Pages that build their own <select class="ac-input"> rows after load
+    // (a bulk-fees table, a dynamically added form row, a modal filled in
+    // by JS) get them enhanced the moment they're attached, with no extra
+    // call required from that page's own script.
+    new MutationObserver(function (mutations) {
+        mutations.forEach(function (m) {
+            m.addedNodes.forEach(function (node) {
+                if (node.nodeType !== 1) return;
+                if (node.matches && node.matches(SELECTOR)) window.enhanceSelect(node);
+                if (node.querySelectorAll) enhanceAll(node);
+            });
+        });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+})();
