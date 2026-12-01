@@ -848,6 +848,74 @@ class TuitionAssessmentService
     }
 
     /**
+     * Void a receipt AND actually reverse the payment it certifies — unlike
+     * OfficialReceiptModel::void() alone, which only flips the receipt's own
+     * status and leaves the student fully "paid" regardless (recalculateLedger()
+     * sums student_payments directly, with no idea the receipt was voided).
+     *
+     * student_payments is append-only (see its own model docblock) — this
+     * reverses the original payment the same way a discount/fee revoke
+     * reverses a grant elsewhere in Finance: a new, opposite-signed row,
+     * never an edit to the original. recalculateLedger() then picks it up
+     * automatically since it already just sums the table.
+     *
+     * @return array{ok: bool, error?: string}
+     */
+    public function voidPayment(int $paymentId, string $reason, int $actorId): array
+    {
+        $payment = (new StudentPaymentModel())->find($paymentId);
+
+        if ($payment === null) {
+            return ['ok' => false, 'error' => 'Payment not found.'];
+        }
+
+        $receipts = new OfficialReceiptModel();
+        $receipt  = $receipts->where('payment_id', $paymentId)->first();
+
+        if ($receipt === null) {
+            return ['ok' => false, 'error' => 'No receipt exists for this payment.'];
+        }
+
+        if ($receipt['status'] === 'voided') {
+            return ['ok' => false, 'error' => 'This receipt is already voided.'];
+        }
+
+        $db = db_connect();
+        $db->transStart();
+
+        $payments = new StudentPaymentModel();
+        $payments->insert([
+            'assessment_id' => (int) $payment['assessment_id'],
+            'schedule_id'   => null,
+            'student_id'    => (int) $payment['student_id'],
+            'amount'        => -(float) $payment['amount'],
+            'payment_date'  => date('Y-m-d H:i:s'),
+            'method'        => 'Void Correction',
+            'reference_no'  => 'VOID-' . $receipt['or_number'],
+            'recorded_by'   => $actorId,
+        ]);
+
+        $voidResult = $receipts->void((int) $receipt['id'], $reason, $actorId);
+
+        if ($voidResult['ok']) {
+            $this->recalculateLedger((int) $payment['assessment_id']);
+        }
+
+        $db->transComplete();
+
+        if ($db->transStatus() === false || ! $voidResult['ok']) {
+            return ['ok' => false, 'error' => $voidResult['error'] ?? 'Could not void this receipt. Please try again.'];
+        }
+
+        $this->notifyStudent(
+            (int) $payment['student_id'],
+            "Your payment of ₱" . number_format((float) $payment['amount'], 2) . " (Receipt {$receipt['or_number']}) was voided: {$reason}. Your balance has been updated."
+        );
+
+        return ['ok' => true];
+    }
+
+    /**
      * Approve a pending proof: writes the real ledger row via recordPayment
      * (same path a staff-recorded cash payment uses), then flags the proof
      * approved. The proof and the ledger stay deliberately separate — a
