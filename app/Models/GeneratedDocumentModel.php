@@ -182,6 +182,29 @@ class GeneratedDocumentModel extends Model
         return $this->where('student_id', $studentId)->orderBy('generated_at', 'DESC')->findAll();
     }
 
+    /**
+     * Institution-wide, newest first — backs the Document Requests page's
+     * "Recently Generated" panel, so a registrar can spot-check or re-open
+     * what was just issued without hunting through a specific student's
+     * own record.
+     */
+    public function recent(int $limit = 8): array
+    {
+        return $this->db->table('generated_documents g')
+            ->select('g.id, g.document_type, g.generated_at, s.student_number, u.id AS user_id, u.username, u.photo_mime')
+            ->join('students s', 's.student_id = g.student_id')
+            ->join('users u', 'u.id = s.user_id')
+            ->orderBy('g.generated_at', 'DESC')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
+    }
+
+    public function countGeneratedSince(string $since): int
+    {
+        return $this->where('generated_at >=', $since)->countAllResults();
+    }
+
     public function filePath(array $row): string
     {
         return WRITEPATH . 'uploads/generated_documents/' . $row['stored_filename'];

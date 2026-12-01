@@ -18,15 +18,22 @@ class DocumentController extends BaseController
 {
     public function index()
     {
+        $documents = new GeneratedDocumentModel();
+
         return view('registrar/documents_queue', [
-            'pageTitle' => 'Document Requests',
-            'requests'  => (new DocumentRequestModel())->pending(),
+            'pageTitle'          => 'Document Requests',
+            'requests'           => (new DocumentRequestModel())->pending(),
+            'recent'             => $documents->recent(8),
+            'generatedToday'     => $documents->countGeneratedSince(date('Y-m-d 00:00:00')),
+            'generatedThisMonth' => $documents->countGeneratedSince(date('Y-m-01 00:00:00')),
         ] + RegistrarPortal::shell('documents'));
     }
 
     /**
      * Type-ahead search over students, backing the "generate ad hoc"
      * search box — mirrors GradeModel::searchLockedGrades()'s pattern.
+     * user_id/photo_mime are included so results render the same avatar
+     * (photo or color-initial) convention used everywhere else in the app.
      */
     public function search()
     {
@@ -37,7 +44,7 @@ class DocumentController extends BaseController
         }
 
         $results = db_connect()->table('students s')
-            ->select('s.student_id, s.student_number, u.username')
+            ->select('s.student_id, s.student_number, u.id AS user_id, u.username, u.photo_mime')
             ->join('users u', 'u.id = s.user_id')
             ->groupStart()
                 ->like('u.username', $query)

@@ -124,7 +124,7 @@ class DocumentRequestModel extends Model
     public function pending(): array
     {
         return $this->db->table('document_requests r')
-            ->select('r.id, r.document_type, r.status, r.purpose, r.created_at, s.student_id, s.student_number, u.username')
+            ->select('r.id, r.document_type, r.status, r.purpose, r.created_at, s.student_id, s.student_number, u.id AS user_id, u.username, u.photo_mime')
             ->join('students s', 's.student_id = r.student_id')
             ->join('users u', 'u.id = s.user_id')
             ->where('r.status', 'pending')

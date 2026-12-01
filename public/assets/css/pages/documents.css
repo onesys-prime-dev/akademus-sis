@@ -1,0 +1,104 @@
+/* Registrar > Document Requests — stays inside the app's own existing
+   design language (ac-page-header, ac-stat-grid, ac-metric-card, ac-table)
+   rather than inventing a separate look. Search-card/avatar treatment
+   mirrors holds.css's. */
+
+.doc-page {
+    --doc-ink: var(--color-text-primary); --doc-muted: var(--color-text-secondary); --doc-line: var(--color-border);
+    --doc-radius-card: 14px; --doc-radius-control: 10px;
+    --doc-shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 6px 16px -10px rgba(16, 24, 40, .08);
+    --doc-shadow-card-hover: 0 2px 4px rgba(16, 24, 40, .05), 0 12px 28px -12px rgba(16, 24, 40, .12);
+    --doc-ease: cubic-bezier(.4, 0, .2, 1); --doc-t: 160ms var(--doc-ease);
+    color: var(--doc-ink);
+}
+
+.doc-page .ac-metric-card { border-radius: var(--doc-radius-card); box-shadow: var(--doc-shadow-card); transition: box-shadow var(--doc-t), transform var(--doc-t); }
+.doc-page .ac-metric-card:hover { box-shadow: var(--doc-shadow-card-hover); transform: translateY(-1px); }
+.doc-page .ac-table-card { border-radius: var(--doc-radius-card); box-shadow: var(--doc-shadow-card); }
+
+.doc-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; margin-bottom: 24px; align-items: start; }
+@media (max-width: 920px) { .doc-grid { grid-template-columns: 1fr; } }
+
+.doc-card {
+    border: 1px solid var(--doc-line); background: #fff; border-radius: var(--doc-radius-card);
+    box-shadow: var(--doc-shadow-card); padding: 22px 22px 24px;
+}
+.doc-card__head { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+.doc-card__head .material-symbols-outlined { color: var(--color-primary); font-size: 19px; }
+.doc-card__label { font-size: 13.5px; font-weight: 700; color: var(--doc-ink); }
+.doc-card__sub { font-size: 12px; color: var(--doc-muted); margin: 4px 0 14px; }
+.doc-card__count { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--doc-muted); background: #f5f6f8; padding: 3px 9px; border-radius: 999px; }
+
+.doc-search { position: relative; max-width: 560px; }
+.doc-search__icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--doc-muted); font-size: 19px; pointer-events: none; transition: color var(--doc-t); }
+.doc-search input {
+    width: 100%; padding: 13px 14px 13px 42px; border: 1px solid var(--doc-line); border-radius: var(--doc-radius-control);
+    font-size: 13.5px; font-weight: 500; color: var(--doc-ink); background: #fcfdfe;
+    transition: border-color var(--doc-t), box-shadow var(--doc-t), background var(--doc-t);
+}
+.doc-search input:focus {
+    outline: none; background: #fff; border-color: color-mix(in srgb, var(--color-primary) 45%, var(--doc-line));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+.doc-search input:focus ~ .doc-search__icon { color: var(--color-primary); }
+.doc-search input::placeholder { color: #9aa5b8; }
+
+.doc-results {
+    position: absolute; left: 0; right: 0; top: calc(100% + 8px);
+    background: #fff; border: 1px solid var(--doc-line); border-radius: var(--doc-radius-control); box-shadow: var(--doc-shadow-card-hover);
+    overflow: hidden; z-index: 20; max-height: 360px; overflow-y: auto;
+}
+.doc-result { display: flex; align-items: center; gap: 11px; padding: 10px 14px; border-bottom: 1px solid var(--doc-line); }
+.doc-result:last-child { border-bottom: none; }
+.doc-result:hover { background: #f8fafc; }
+.doc-result__avatar {
+    width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--color-primary-soft); color: var(--color-primary); font-weight: 700; font-size: 12px; flex: none; overflow: hidden;
+}
+.doc-result__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.doc-result__text { flex: 1; min-width: 0; }
+.doc-result__name { display: block; font-weight: 600; font-size: 13px; color: var(--doc-ink); }
+.doc-result__meta { display: block; font-size: 11.5px; color: var(--doc-muted); margin-top: 1px; }
+.doc-result select {
+    padding: 7px 10px; border: 1px solid var(--doc-line); border-radius: 8px; font-size: 12px; background: #fff; flex: none;
+}
+.doc-results__empty { padding: 16px 14px; font-size: 12px; color: var(--doc-muted); text-align: center; }
+
+.doc-empty { padding: 32px 16px; text-align: center; color: var(--doc-muted); }
+.doc-empty .material-symbols-outlined { display: block; margin: 0 auto 8px; font-size: 26px; color: #9aa5b8; }
+.doc-empty p { margin: 0; font-size: 12.5px; }
+
+.doc-recent-list { display: flex; flex-direction: column; gap: 4px; }
+.doc-recent-row { display: flex; align-items: center; gap: 11px; padding: 9px 2px; border-bottom: 1px solid var(--doc-line); }
+.doc-recent-row:last-child { border-bottom: none; }
+.doc-recent-row__avatar {
+    width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 12px; flex: none; overflow: hidden;
+}
+.doc-recent-row__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.doc-recent-row__text { flex: 1; min-width: 0; }
+.doc-recent-row__name { display: block; font-weight: 600; font-size: 12.5px; color: var(--doc-ink); }
+.doc-recent-row__meta { display: block; font-size: 11px; color: var(--doc-muted); margin-top: 1px; }
+.doc-type-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 650; white-space: nowrap; flex: none;
+}
+.doc-type-pill::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.doc-type-pill--tor { color: #4f5eb3; background: #f0f1fc; }
+.doc-type-pill--cor { color: #0e7490; background: #ecfeff; }
+.doc-type-pill--student_form { color: #15803d; background: #ecfdf3; }
+.doc-type-pill--certificate_enrollment { color: #0e7490; background: #ecfeff; }
+.doc-type-pill--certificate_graduation { color: #b45309; background: #fff7ed; }
+.doc-type-pill--good_moral { color: #7c3aed; background: #f5f0ff; }
+.doc-type-pill--certificate_candidacy { color: #b45309; background: #fff7ed; }
+
+.doc-student { display: flex; align-items: center; gap: 10px; }
+.doc-student__avatar {
+    width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 12px; flex: none; overflow: hidden;
+}
+.doc-student__avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+@media (max-width: 560px) {
+    .doc-card { padding: 18px 16px 20px; }
+}
