@@ -15,18 +15,14 @@
     table.grades { width: 100%; border-collapse: collapse; margin-top: 8px; }
     table.grades th, table.grades td { border: 1px solid #999; padding: 4px 6px; font-size: 9.5px; }
     table.grades th { background: #eee; }
-    .footer { position: fixed; bottom: 30px; left: 50px; right: 50px; font-size: 8.5px; color: #555; display: table; width: 100%; }
-    .footer .qr { float: right; }
-    .footer .code { float: left; margin-top: 30px; }
+    .pdf-footer { position: fixed; bottom: 30px; left: 50px; right: 50px; font-size: 8.5px; color: #555; }
+    .pdf-footer__row { display: table; width: 100%; }
+    .pdf-footer__code { display: table-cell; vertical-align: bottom; }
+    .pdf-footer__qr { display: table-cell; width: 80px; text-align: right; vertical-align: bottom; }
 </style>
 </head>
 <body>
-    <div class="watermark">OFFICIAL</div>
-
-    <div class="header">
-        <h1>AKADEMUS INSTITUTE</h1>
-        <p>Office of the Registrar &middot; Transcript of Records</p>
-    </div>
+    <?= view('documents/_pdf_header', ['subtitle' => 'Office of the Registrar · Transcript of Records']) ?>
 
     <div class="title">TRANSCRIPT OF RECORDS</div>
 
@@ -48,20 +44,36 @@
                 <tr><td colspan="5" style="text-align:center;">No locked grades on record.</td></tr>
             <?php endif ?>
             <?php foreach ($grades as $g): ?>
+                <?php
+                    $unitsVal = $g['units'] !== null ? (float) $g['units'] : null;
+
+                    // is_passing is a nullable boolean (see GradeScaleEvaluator::
+                    // isPassing — null when a scale has no passing rule
+                    // configured, or when the grade is still a pending
+                    // INCOMPLETE). Collapsing null to falsy previously printed
+                    // "Failed" for a student who is simply still INC — a real
+                    // defect on an official transcript. grade_value === 'INC'
+                    // is checked first since that's the more specific, more
+                    // accurate remark regardless of is_passing's value.
+                    if ($g['grade_value'] === \App\Models\GradeModel::INCOMPLETE_VALUE) {
+                        $remark = ($g['inc_status'] ?? null) === 'expired' ? 'Failed (INC not completed)' : 'Incomplete';
+                    } elseif ($g['is_passing'] === null) {
+                        $remark = '—';
+                    } else {
+                        $remark = $g['is_passing'] ? 'Passed' : 'Failed';
+                    }
+                ?>
                 <tr>
                     <td><?= esc($g['academic_year']) ?></td>
                     <td><?= esc($g['subject_name'] ?? $g['subject_code']) ?></td>
-                    <td><?= esc($g['units'] ?? '—') ?></td>
+                    <td><?= $unitsVal !== null ? esc((string) ($unitsVal == (int) $unitsVal ? (int) $unitsVal : $unitsVal)) : '—' ?></td>
                     <td><?= esc($g['grade_value']) ?></td>
-                    <td><?= $g['is_passing'] ? 'Passed' : 'Failed' ?></td>
+                    <td><?= esc($remark) ?></td>
                 </tr>
             <?php endforeach ?>
         </tbody>
     </table>
 
-    <div class="footer">
-        <div class="qr"><img src="<?= $qrDataUri ?>" width="70" height="70"></div>
-        <div class="code">Verification code: <?= esc($verificationCode) ?><br>Verify at: /verify/<?= esc($verificationCode) ?></div>
-    </div>
+    <?= view('documents/_pdf_footer', ['qrDataUri' => $qrDataUri, 'verificationCode' => $verificationCode, 'verifyUrl' => $verifyUrl]) ?>
 </body>
 </html>

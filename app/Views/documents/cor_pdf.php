@@ -15,18 +15,14 @@
     table.subjects { width: 100%; border-collapse: collapse; margin-top: 8px; }
     table.subjects th, table.subjects td { border: 1px solid #999; padding: 4px 6px; font-size: 9.5px; }
     table.subjects th { background: #eee; }
-    .footer { position: fixed; bottom: 30px; left: 50px; right: 50px; font-size: 8.5px; color: #555; display: table; width: 100%; }
-    .footer .qr { float: right; }
-    .footer .code { float: left; margin-top: 30px; }
+    .pdf-footer { position: fixed; bottom: 30px; left: 50px; right: 50px; font-size: 8.5px; color: #555; }
+    .pdf-footer__row { display: table; width: 100%; }
+    .pdf-footer__code { display: table-cell; vertical-align: bottom; }
+    .pdf-footer__qr { display: table-cell; width: 80px; text-align: right; vertical-align: bottom; }
 </style>
 </head>
 <body>
-    <div class="watermark">OFFICIAL</div>
-
-    <div class="header">
-        <h1>AKADEMUS INSTITUTE</h1>
-        <p>Office of the Registrar &middot; Certificate of Registration</p>
-    </div>
+    <?= view('documents/_pdf_header', ['subtitle' => 'Office of the Registrar · Certificate of Registration']) ?>
 
     <div class="title">CERTIFICATE OF REGISTRATION</div>
 
@@ -49,25 +45,23 @@
             <?php endif ?>
             <?php $totalUnits = 0; ?>
             <?php foreach ($enrollments as $e): ?>
-                <?php $totalUnits += (float) ($e['units'] ?? 0); ?>
+                <?php $unitsVal = $e['units'] !== null ? (float) $e['units'] : null; ?>
+                <?php $totalUnits += $unitsVal ?? 0; ?>
                 <tr>
                     <td><?= esc($e['subject_code']) ?></td>
                     <td><?= esc($e['subject_name'] ?? '—') ?></td>
-                    <td><?= esc($e['units'] ?? '—') ?></td>
+                    <td><?= $unitsVal !== null ? esc((string) ($unitsVal == (int) $unitsVal ? (int) $unitsVal : $unitsVal)) : '—' ?></td>
                     <td><?= esc($e['year_level']) ?> &middot; <?= esc($e['section']) ?></td>
                     <td><?= esc($e['prof'] ?? '—') ?></td>
                     <td><?= esc($e['room'] ?? '—') ?></td>
                 </tr>
             <?php endforeach ?>
             <?php if (! empty($enrollments)): ?>
-                <tr><td colspan="2" style="text-align:right;"><b>Total Units:</b></td><td colspan="4"><b><?= esc((string) $totalUnits) ?></b></td></tr>
+                <tr><td colspan="2" style="text-align:right;"><b>Total Units:</b></td><td colspan="4"><b><?= esc((string) ($totalUnits == (int) $totalUnits ? (int) $totalUnits : $totalUnits)) ?></b></td></tr>
             <?php endif ?>
         </tbody>
     </table>
 
-    <div class="footer">
-        <div class="qr"><img src="<?= $qrDataUri ?>" width="70" height="70"></div>
-        <div class="code">Verification code: <?= esc($verificationCode) ?><br>Verify at: /verify/<?= esc($verificationCode) ?></div>
-    </div>
+    <?= view('documents/_pdf_footer', ['qrDataUri' => $qrDataUri, 'verificationCode' => $verificationCode, 'verifyUrl' => $verifyUrl]) ?>
 </body>
 </html>

@@ -13,18 +13,14 @@
     .body-text { line-height: 1.9; font-size: 12.5px; text-align: justify; margin: 0 20px; }
     .signature { margin-top: 70px; text-align: center; }
     .signature .line { border-top: 1px solid #333; width: 220px; margin: 0 auto 4px; }
-    .footer { position: fixed; bottom: 30px; left: 60px; right: 60px; font-size: 8.5px; color: #555; }
-    .footer .qr { float: right; }
-    .footer .code { float: left; margin-top: 30px; }
+    .pdf-footer { position: fixed; bottom: 30px; left: 60px; right: 60px; font-size: 8.5px; color: #555; }
+    .pdf-footer__row { display: table; width: 100%; }
+    .pdf-footer__code { display: table-cell; vertical-align: bottom; }
+    .pdf-footer__qr { display: table-cell; width: 80px; text-align: right; vertical-align: bottom; }
 </style>
 </head>
 <body>
-    <div class="watermark">OFFICIAL</div>
-
-    <div class="header">
-        <h1>AKADEMUS INSTITUTE</h1>
-        <p>Office of the Registrar</p>
-    </div>
+    <?= view('documents/_pdf_header', ['subtitle' => 'Office of the Registrar']) ?>
 
     <div class="title"><?= esc(strtoupper($typeLabel)) ?></div>
 
@@ -53,9 +49,6 @@
         <div style="margin-top:14px;">Issued: <?= esc($issuedAt) ?></div>
     </div>
 
-    <div class="footer">
-        <div class="qr"><img src="<?= $qrDataUri ?>" width="70" height="70"></div>
-        <div class="code">Verification code: <?= esc($verificationCode) ?><br>Verify at: /verify/<?= esc($verificationCode) ?></div>
-    </div>
+    <?= view('documents/_pdf_footer', ['qrDataUri' => $qrDataUri, 'verificationCode' => $verificationCode, 'verifyUrl' => $verifyUrl]) ?>
 </body>
 </html>

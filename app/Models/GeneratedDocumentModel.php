@@ -97,6 +97,7 @@ class GeneratedDocumentModel extends Model
             'enrollments'       => $wantsEnrollmentDetail && $activeYearForDetail !== null ? $this->corEnrollments((int) $student['user_id'], $activeYearForDetail) : [],
             'assessment'        => $wantsEnrollmentDetail && $activeYearForDetail !== null ? (new TuitionAssessmentModel())->forStudentYear($studentId, $activeYearForDetail) : null,
             'verificationCode'  => $verificationCode,
+            'verifyUrl'         => site_url('verify/' . $verificationCode),
             'qrDataUri'         => $qr->getDataUri(),
             'issuedAt'          => date('F j, Y'),
         ]);
