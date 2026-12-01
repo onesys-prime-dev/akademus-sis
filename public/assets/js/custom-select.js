@@ -215,12 +215,19 @@ window.enhanceSelect = function (select) {
 };
 
 /**
- * Auto-enhancement: every `<select class="ac-input">` on the page gets
- * wrapped automatically, so a page doesn't have to remember to call
- * enhanceSelect() itself just to get the standard styled dropdown. A page
- * that needs finer control (e.g. keeping a reference returned by
- * enhanceSelect()) can still call it manually before this runs — the
- * dataset.csEnhanced guard inside enhanceSelect makes a repeat call a no-op.
+ * Auto-enhancement: every matching <select> on the page gets wrapped
+ * automatically, so a page doesn't have to remember to call enhanceSelect()
+ * itself just to get the standard styled dropdown. A page that needs finer
+ * control (e.g. keeping a reference returned by enhanceSelect()) can still
+ * call it manually before this runs — the dataset.csEnhanced guard inside
+ * enhanceSelect makes a repeat call a no-op.
+ *
+ * `.ac-input` covers the vast majority of the app's selects; `.ac-owner-select`
+ * and `.filter-select` are two more select classes found still rendering as
+ * plain, unstyled native dropdowns (admin/subjects owner picker, Teaching
+ * Loads' year/section/swap-target filters) with no dedicated styling or
+ * enhancement of their own — added here rather than touching each of those
+ * view files individually.
  *
  * Excluded: `[multiple]` (no floating-listbox equivalent here) and
  * `.chair-picker__native` (already hidden/driven by its own bespoke
@@ -228,7 +235,9 @@ window.enhanceSelect = function (select) {
  * second, redundant trigger button next to that picker's UI).
  */
 (function () {
-    var SELECTOR = 'select.ac-input:not([multiple]):not(.chair-picker__native)';
+    var SELECTOR = 'select.ac-input:not([multiple]):not(.chair-picker__native), '
+        + 'select.ac-owner-select:not([multiple]), '
+        + 'select.filter-select:not([multiple])';
     var autoId = 0;
 
     function enhanceAll(root) {
