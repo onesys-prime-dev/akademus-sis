@@ -30,14 +30,27 @@ $this->setData(compact('activeAdmin', 'pageTitle', 'brandSub', 'userName', 'user
     <div><h2 class="ac-page-header__title">Grading</h2></div>
 </div>
 
+<?php if (! empty($terms)): ?>
+<form method="get" style="max-width:320px; margin-bottom:16px;">
+    <div class="ac-field" style="margin:0;">
+        <label for="gradingTermSelect">Term</label>
+        <select id="gradingTermSelect" name="term" class="ac-input" onchange="this.form.submit()">
+            <?php foreach ($terms as $t): ?>
+                <option value="<?= esc($t, 'attr') ?>" <?= $t === $selectedTerm ? 'selected' : '' ?>><?= esc($t) ?><?= $t === $activeYear ? ' (Current)' : '' ?></option>
+            <?php endforeach ?>
+        </select>
+    </div>
+</form>
+<?php endif ?>
+
 <div class="panel">
     <h2>My Classes</h2>
-    <p class="panel-sub">Every subject you're assigned to teach. Enter grades, submit for chairperson approval, and track lock status here.</p>
+    <p class="panel-sub">Subjects you're assigned to teach for <?= $selectedTerm !== null ? esc($selectedTerm) : 'the selected term' ?>. Enter grades, submit for chairperson approval, and track lock status here.</p>
 
     <?php if (empty($classes)): ?>
         <div class="empty-state">
             <div class="material-symbols-outlined">grade</div>
-            <p>You have no claimed teaching loads yet.</p>
+            <p><?= empty($terms) ? 'You have no claimed teaching loads yet.' : 'No classes for this term.' ?></p>
         </div>
     <?php endif ?>
 

@@ -3,6 +3,7 @@
 namespace App\Controllers\Faculty;
 
 use App\Controllers\BaseController;
+use App\Models\AcademicYearModel;
 use App\Models\FacultyAssignmentModel;
 use App\Models\GradeChangeRequestModel;
 use App\Models\GradeModel;
@@ -19,11 +20,29 @@ class GradingController extends BaseController
 {
     public function index()
     {
-        $facultyId   = (int) auth()->id();
-        $assignments = (new FacultyAssignmentModel())
+        $facultyId = (int) auth()->id();
+        $allAssignments = (new FacultyAssignmentModel())
             ->where('user_id', $facultyId)
             ->orderBy('academic_year', 'DESC')
             ->findAll();
+
+        // Every term this faculty member has ever held a load for, most
+        // recent first (array_unique keeps first-seen order, which the
+        // query above already sorted DESC) — without this, "My Classes"
+        // grows forever and mixes years-old locked classes in with the
+        // current term's actual grading work. Mirrors how Availability lets
+        // a term be picked, defaulting to the active one.
+        $terms = array_values(array_unique(array_column($allAssignments, 'academic_year')));
+        $activeYear = (new AcademicYearModel())->activeFormatted();
+
+        $requestedTerm = $this->request->getGet('term');
+        $selectedTerm  = in_array($requestedTerm, $terms, true)
+            ? $requestedTerm
+            : (in_array($activeYear, $terms, true) ? $activeYear : ($terms[0] ?? null));
+
+        $assignments = $selectedTerm === null
+            ? []
+            : array_values(array_filter($allAssignments, static fn (array $a) => $a['academic_year'] === $selectedTerm));
 
         $gradeModel = new GradeModel();
         $classes    = [];
@@ -66,9 +85,12 @@ class GradingController extends BaseController
         }
 
         return view('faculty/grading/index', [
-            'pageTitle' => 'Grading',
-            'user'      => ['name' => auth()->user()->username ?? 'Faculty'],
-            'classes'   => $classes,
+            'pageTitle'    => 'Grading',
+            'user'         => ['name' => auth()->user()->username ?? 'Faculty'],
+            'classes'      => $classes,
+            'terms'        => $terms,
+            'selectedTerm' => $selectedTerm,
+            'activeYear'   => $activeYear,
         ]);
     }
 
