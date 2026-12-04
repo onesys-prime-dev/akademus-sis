@@ -5,6 +5,7 @@
     <meta name="robots" content="noindex">
 
     <title><?= lang('Errors.whoops') ?></title>
+    <?php if (function_exists('favicon_tags')) { try { echo favicon_tags(); } catch (Throwable $e) {} } ?>
 
     <style>
         <?= preg_replace('#[\r\n\t ]+#', ' ', file_get_contents(__DIR__ . DIRECTORY_SEPARATOR . 'debug.css')) ?>

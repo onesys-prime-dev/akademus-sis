@@ -32,8 +32,8 @@
 
             <div class="auth__left">
 
-                <div class="logo">
-                    <img class="logo--img" src="<?= base_url('assets/images/logos/akademus-logo-with-text.png') ?>" alt="">
+                <div class="logo<?= brand_logo_is_custom() ? ' logo--custom' : '' ?>">
+                    <img class="logo--img" src="<?= esc(brand_logo_url('assets/images/logos/akademus-logo-with-text.png'), 'attr') ?>" alt="<?= brand_logo_is_custom() ? 'Institution logo' : 'Akademus' ?>">
                 </div>
                 
                 <div class="card-body">

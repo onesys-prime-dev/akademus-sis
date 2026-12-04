@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Document Verification &mdash; Akademus Institute</title>
+<?php if (function_exists('favicon_tags')) { try { echo favicon_tags(); } catch (Throwable $e) {} } ?>
 <style>
     body { font-family: system-ui, sans-serif; background: #f4f4f5; margin: 0; padding: 40px 16px; display: flex; justify-content: center; }
     .card { background: #fff; border-radius: 12px; padding: 32px; max-width: 420px; width: 100%; box-shadow: 0 1px 3px rgba(0,0,0,0.1); text-align: center; }

@@ -2225,6 +2225,8 @@ body.ac-scroll-locked .ac-content { overflow: hidden; }
     height: 36px;
     border: 1px solid var(--color-border);
     box-shadow: none;
+    object-fit: contain; /* institution logos (Admin → Branding) may not be square */
+    background: #fff;
 }
 
 .ac-sidebar__brand-name { color: var(--color-text-primary); }

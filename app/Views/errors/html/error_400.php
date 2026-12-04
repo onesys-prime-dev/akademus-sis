@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title><?= lang('Errors.badRequest') ?></title>
+    <?php if (function_exists('favicon_tags')) { try { echo favicon_tags(); } catch (Throwable $e) {} } ?>
 
     <style>
         div.logo {
