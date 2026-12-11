@@ -4396,23 +4396,38 @@ class ChairpersonController extends BaseController
         $myId   = (int) auth()->id();
         $userId = (int) ($this->request->getPost('user_id') ?: $myId);
 
-        $fd          = new FacultyDepartmentModel();
-        $affiliated  = $fd->departmentsForFaculty($userId);
-        $removedAny  = false;
-        $hadPrimary  = false;
+        $fd         = new FacultyDepartmentModel();
+        $removedAny = false;
+        $hadPrimary = false;
 
-        foreach ($affiliated as $aff) {
-            if (! in_array($aff['sub_dept_id'], $subDeptIds, true)) {
+        // Secondaries first: addFacultyAccess() affiliates a multi-department
+        // chairperson with EVERY authorized department (one primary + the
+        // rest secondary). Checking "is the primary my only affiliation?"
+        // before those secondaries are gone always saw count > 1, sent the
+        // primary to removeAffiliation() — which refuses primaries — and
+        // silently left the account still faculty.
+        foreach ($fd->departmentsForFaculty($userId) as $aff) {
+            if ($aff['is_primary'] || ! in_array($aff['sub_dept_id'], $subDeptIds, true)) {
                 continue;
             }
 
-            if ($userId === $myId && $aff['is_primary'] && count($affiliated) <= 1) {
-                $fd->where('user_id', $userId)->where('department_id', $aff['sub_dept_id'])->where('status', 'active')->delete();
-                $hadPrimary = true;
-            } else {
-                $fd->removeAffiliation($userId, $aff['sub_dept_id'], $myId, 'chairperson');
+            if ($fd->removeAffiliation($userId, $aff['sub_dept_id'], $myId, 'chairperson')['ok']) {
+                $removedAny = true;
             }
+        }
 
+        // Re-read after the secondaries are gone: for the account's OWN
+        // affiliation, a primary that's now the last one left is removed
+        // outright (fully opting out). Someone else's primary is never
+        // touched here, and neither is a primary that still has an
+        // affiliation outside this chairperson's departments to fall back on.
+        $remaining = $fd->departmentsForFaculty($userId);
+
+        if ($userId === $myId && count($remaining) === 1
+            && $remaining[0]['is_primary']
+            && in_array($remaining[0]['sub_dept_id'], $subDeptIds, true)) {
+            $fd->where('user_id', $userId)->where('department_id', $remaining[0]['sub_dept_id'])->where('status', 'active')->delete();
+            $hadPrimary = true;
             $removedAny = true;
         }
 

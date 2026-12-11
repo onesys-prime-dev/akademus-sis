@@ -30,7 +30,7 @@ $scheduleData = array_map(static fn (array $m) => [
 <?= $this->endSection() ?>
 <?= $this->section('content') ?>
 <div class="ss-page" id="studentSchedule">
-    <header class="ss-heading"><div><span class="ss-eyebrow">TEACHING SCHEDULE</span><h1>My Schedule</h1><p>Review your weekly teaching schedule, meeting times, rooms, and sections.</p></div><div class="ss-term" id="ssTermField" hidden><span>Academic term</span><label class="ss-sr-only" for="ssTerm">Academic term</label><select id="ssTerm"></select></div></header>
+    <header class="ss-heading"><div><span class="ss-eyebrow">TEACHING SCHEDULE</span><h1>My Schedule</h1><p>Review your weekly teaching schedule, meeting times, rooms, and sections.</p></div><div class="ss-term" id="ssTermField" hidden><span>Academic term</span><label class="ss-sr-only" for="ssTerm">Academic term</label><select id="ssTerm"></select></div><div class="ss-term" id="ssTermStatic" hidden><span>Academic term</span><strong id="ssTermStaticLabel"></strong></div></header>
     <?php if ($meetings === []): ?>
         <section class="ss-card ss-empty"><span class="material-symbols-outlined" aria-hidden="true">calendar_today</span><h2>Your week is taking shape</h2><p><?= $activeYear ? 'No classes have been assigned to you yet. Your timetable will appear here once your chairperson plots your schedule.' : 'An active academic term needs to be configured before classes can be scheduled.' ?></p></section>
     <?php else: ?>

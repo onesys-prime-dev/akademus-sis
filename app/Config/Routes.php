@@ -242,6 +242,11 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
     $routes->get('academic-settings'        , 'Admin\AcademicSettingsController::index');
     $routes->post('academic-settings/update', 'Admin\AcademicSettingsController::update');
 
+    // branding (institution favicon; default is the Akademus logo)
+    $routes->get('branding', 'Admin\BrandingController::index');
+    $routes->post('branding/favicon', 'Admin\BrandingController::uploadFavicon');
+    $routes->post('branding/favicon/reset', 'Admin\BrandingController::resetFavicon');
+
     // student records (shared with the registrar — see $studentRecordRoutes)
     $studentRecordRoutes($routes);
 
@@ -683,6 +688,9 @@ $routes->post('/account/set-temp-password', 'AccountController::setTempPassword'
 // Profile photo serving — any signed-in role (same visibility a username or
 // initial already has app-wide); AvatarController::show() itself gates it.
 $routes->get('/avatar/(:num)', 'AvatarController::show/$1', ['filter' => 'session']);
+
+// Favicon — public (no login): it has to show on the login page as well.
+$routes->get('/branding/favicon', 'BrandingController::favicon');
 
 /*
 $routes->get('/profile', function () {

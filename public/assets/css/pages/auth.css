@@ -259,6 +259,15 @@
     height: auto;
 }
 
+/* Institution-uploaded logo (Admin → Branding): a square image, so it gets
+   a fixed box instead of the Akademus wordmark's width-based sizing. */
+.logo--custom img {
+    width: 64px;
+    height: 64px;
+    max-width: none;
+    object-fit: contain;
+}
+
 .auth-card .card-body {
     width: min(100%, 370px);
     margin: auto;

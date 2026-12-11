@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token-value" content="<?= esc(csrf_hash()) ?>">
     <title>Akademus SIS | <?= esc($pageTitle ?? $brandSub ?? 'Admin Console') ?></title>
+    <?= favicon_tags() ?>
 
     <script>
         // Escapes a value for use inside an innerHTML template (text or a
@@ -101,8 +102,8 @@
         }, true);
     </script>
 
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <link rel="preload" href="<?= base_url('assets/fonts/material-symbols-outlined.woff2') ?>" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="<?= base_url('assets/fonts/fonts.css') ?>?v=<?= filemtime(FCPATH . 'assets/fonts/fonts.css') ?>">
 
     <link rel="stylesheet" href="<?= base_url('assets/css/design-system/tokens.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/design-system/tokens.css') ?>">
     <link rel="stylesheet" href="<?= base_url('assets/css/design-system/base.css') ?>?v=<?= filemtime(FCPATH . 'assets/css/design-system/base.css') ?>">
@@ -265,6 +266,10 @@ $navGroups = $navGroups ?? [
             'title' => 'Scheduling Rules',
             'text'  => "System-wide scheduling limits, like the maximum teaching load per faculty member — read by the plotting and swap-approval flows so a chairperson can't exceed them.",
         ]],
+        'branding'             => ['label' => 'Branding',        'icon' => 'palette',        'url' => 'admin/branding', 'help' => [
+            'title' => 'Branding',
+            'text'  => "Your institution's logo: shown in the sidebar, on the login pages and as the browser-tab icon. Upload your own, or keep the Akademus default.",
+        ]],
         'roles'                => ['label' => 'Roles',           'icon' => 'admin_panel_settings', 'url' => 'admin/roles', 'help' => [
             'title' => 'Roles',
             'text'  => "The permission groups (admin, registrar, dean, chairperson, faculty, finance, student) and what each one can access.",
@@ -377,7 +382,7 @@ $pageHelp ??= [
 <aside class="ac-sidebar" id="acSidebar">
     <button class="ac-nav-close ac-topbar__iconbtn" type="button" aria-label="Close navigation"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     <div class="ac-sidebar__brand">
-        <img src="<?= base_url('assets/images/logos/akademus.png') ?>" alt="Akademus" class="ac-sidebar__brand-logo">
+        <img src="<?= esc(brand_logo_url('assets/images/logos/akademus.png'), 'attr') ?>" alt="<?= brand_logo_is_custom() ? 'Institution logo' : 'Akademus' ?>" class="ac-sidebar__brand-logo">
         <div class="ac-sidebar__brand-text">
             <h1 class="ac-sidebar__brand-name">Akademus</h1>
             <p class="ac-sidebar__brand-sub"><?= esc($brandSub) ?></p>

@@ -15,7 +15,12 @@
  * only for the ~1.2s logo draw-in, then fades into the page underneath.
  */
 ?>
+<?php $splashCustomLogo = function_exists('brand_logo_is_custom') && brand_logo_is_custom(); ?>
 <div id="acSplash" aria-hidden="true">
+    <?php if ($splashCustomLogo): ?>
+    <!-- Institution logo (Admin → Branding) instead of the Akademus draw-in. -->
+    <img class="ac-splash__custom" src="<?= esc(brand_logo_url('assets/images/logos/akademus.png'), 'attr') ?>" alt="">
+    <?php else: ?>
     <svg class="ac-splash__logo" height="100%" viewBox="0 0 1060 203" width="100%" xmlns="http://www.w3.org/2000/svg">
         <g id="ac-splash-icon">
             <path class="ac-splash-architrave" d="M 8 18 L 160 18" fill="none" stroke="#0037b0" stroke-linecap="round" stroke-width="12"></path>
@@ -49,6 +54,7 @@
             <text fill="#0037b0" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="138" font-weight="800" letter-spacing="1px" x="175" y="152">AKADEMUS</text>
         </g>
     </svg>
+    <?php endif ?>
 </div>
 
 <style>
@@ -73,6 +79,15 @@
     }
 
     .ac-splash__logo { width: 100%; max-width: 360px; height: auto; }
+
+    .ac-splash__custom {
+        width: 128px;
+        height: 128px;
+        object-fit: contain;
+        opacity: 0;
+        transform: scale(.9);
+        animation: acSplashPop .6s cubic-bezier(0.22, 1, 0.36, 1) .1s forwards;
+    }
 
     :root { --ac-splash-ease: cubic-bezier(0.22, 1, 0.36, 1); }
 
@@ -120,7 +135,8 @@
     @media (prefers-reduced-motion: reduce) {
         #acSplash { transition-duration: 80ms; }
         .ac-splash-architrave, .ac-splash-scroll-left, .ac-splash-scroll-right, .ac-splash-frieze,
-        .ac-splash-pediment, .ac-splash-col-1, .ac-splash-col-2, .ac-splash-col-gold, .ac-splash-wordmark {
+        .ac-splash-pediment, .ac-splash-col-1, .ac-splash-col-2, .ac-splash-col-gold, .ac-splash-wordmark,
+        .ac-splash__custom {
             animation: none !important;
             opacity: 1 !important;
             transform: none !important;
