@@ -1,0 +1,73 @@
+/* Admin > Audit Logs — stays inside the app's existing design language
+   (ac-page-header, ac-table-card, ac-field, ac-btn, ac-pagination) rather
+   than inventing a separate look; only what's specific to this page's
+   action/entity pills, actor cell, and before/after diff lives here. */
+
+.aud-filter-card { padding: 18px 20px 20px; margin-bottom: 18px; }
+.aud-filter-form { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+.aud-filter-form .ac-field { margin: 0; }
+.aud-filter-form .aud-filter-form--action { flex: 1 1 220px; min-width: 180px; }
+.aud-filter-form .aud-filter-form--entity { min-width: 200px; }
+.aud-filter-form .aud-filter-form--actor { width: 140px; }
+.aud-filter-form__actions { display: flex; gap: 8px; margin-left: auto; }
+
+.aud-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 0; }
+.aud-summary__count { font: var(--text-body); color: var(--color-text-secondary); }
+.aud-summary__count strong { color: var(--color-text-primary); font-weight: 700; }
+
+.aud-table thead th { position: sticky; top: 0; z-index: 1; }
+.aud-table td { vertical-align: top; }
+
+.aud-actor { display: flex; align-items: center; gap: 10px; }
+.aud-actor__avatar {
+    width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: #fff; flex-shrink: 0;
+}
+.aud-actor__avatar--system { background: var(--color-surface-sunken) !important; color: var(--color-text-secondary) !important; }
+.aud-actor__avatar .material-symbols-outlined { font-size: 16px; }
+.aud-actor__name { font-weight: 600; color: var(--color-text-primary); font-size: 13px; line-height: 1.3; }
+.aud-actor__role { margin-top: 2px; }
+
+.aud-action { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.aud-action .material-symbols-outlined { font-size: 15px; }
+.aud-action__code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
+
+.aud-pill {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap;
+}
+.aud-pill--success { color: var(--color-success); background: var(--color-success-soft, rgba(22,163,74,.1)); }
+.aud-pill--danger  { color: var(--color-danger); background: var(--color-danger-soft, rgba(185,28,28,.1)); }
+.aud-pill--info    { color: var(--color-primary); background: var(--color-primary-soft, rgba(37,99,235,.1)); }
+.aud-pill--neutral { color: var(--color-text-secondary); background: var(--color-border); }
+
+.aud-entity__type { font-weight: 600; color: var(--color-text-primary); font-size: 12.5px; }
+.aud-entity__id { color: var(--color-text-secondary); font-size: 11.5px; }
+
+.aud-reason { color: var(--color-text-secondary); font-size: 12.5px; font-style: italic; max-width: 220px; }
+
+.aud-details-toggle {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;
+    color: var(--color-primary); cursor: pointer; padding: 4px 8px; border-radius: 6px; list-style: none;
+}
+.aud-details-toggle::-webkit-details-marker { display: none; }
+.aud-details-toggle:hover { background: var(--color-primary-soft); }
+.aud-details-toggle .material-symbols-outlined { font-size: 16px; transition: transform var(--motion-fast, 160ms) ease; }
+details[open] > .aud-details-toggle .material-symbols-outlined { transform: rotate(90deg); }
+
+.aud-diff { margin-top: 10px; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+.aud-diff table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.aud-diff th { text-align: left; padding: 7px 12px; background: var(--color-surface-secondary); font-weight: 600; color: var(--color-text-secondary); }
+.aud-diff td { padding: 7px 12px; border-top: 1px solid var(--color-border); vertical-align: top; word-break: break-word; }
+.aud-diff tr.is-changed td.aud-diff__before { background: var(--color-danger-soft, rgba(185,28,28,.06)); }
+.aud-diff tr.is-changed td.aud-diff__after { background: var(--color-success-soft, rgba(22,163,74,.08)); }
+.aud-diff__key { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--color-text-primary); white-space: nowrap; }
+.aud-diff__empty { color: var(--color-text-tertiary, var(--color-text-secondary)); font-style: italic; }
+
+.aud-pagination-footer { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-top: 1px solid var(--color-border); flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 760px) {
+    .aud-filter-form { gap: 12px; }
+    .aud-filter-form__actions { margin-left: 0; width: 100%; }
+    .aud-reason { max-width: 140px; }
+}
