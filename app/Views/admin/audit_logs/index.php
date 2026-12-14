@@ -155,97 +155,124 @@ if (! function_exists('audit_initials')) {
     </form>
 </div>
 
-<div class="ac-table-card">
+<?php
+if (! function_exists('audit_day_label')) {
+    function audit_day_label(string $createdAt): string
+    {
+        $date      = date('Y-m-d', strtotime($createdAt));
+        $today     = date('Y-m-d');
+        $yesterday = date('Y-m-d', strtotime('-1 day'));
+
+        return match ($date) {
+            $today     => 'Today',
+            $yesterday => 'Yesterday',
+            default    => date('F j, Y', strtotime($createdAt)),
+        };
+    }
+}
+
+// Bucket the already newest-first rows by day label, so the feed can render
+// one sticky date divider per group instead of repeating the date on every
+// single entry.
+$dayGroups = [];
+
+foreach ($rows as $row) {
+    $dayGroups[audit_day_label($row['created_at'])][] = $row;
+}
+?>
+
+<div class="ac-table-card aud-feed-card">
     <?php if ($rows === []): ?>
         <div class="empty-state">
             <div class="material-symbols-outlined">manage_search</div>
             <p>No log entries match these filters.</p>
         </div>
     <?php else: ?>
-        <table class="ac-table aud-table">
-            <thead>
-                <tr>
-                    <th>When</th>
-                    <th>Actor</th>
-                    <th>Action</th>
-                    <th>Entity</th>
-                    <th>Reason</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($rows as $row): ?>
-                    <?php
-                        $style    = audit_action_style($row['action']);
-                        $isSystem = $row['actor_id'] === null;
-                    ?>
-                    <tr>
-                        <td class="ac-muted" style="white-space:nowrap;"><?= esc($row['created_at']) ?></td>
-                        <td>
-                            <div class="aud-actor">
-                                <div class="aud-actor__avatar <?= $isSystem ? 'aud-actor__avatar--system' : '' ?>"
-                                     style="<?= $isSystem ? '' : 'background:' . esc(avatar_color($row['actor_name']), 'attr') . ';' ?>" aria-hidden="true">
-                                    <?php if ($isSystem): ?>
-                                        <span class="material-symbols-outlined">smart_toy</span>
-                                    <?php else: ?>
-                                        <?= esc(audit_initials($row['actor_name'])) ?>
-                                    <?php endif ?>
-                                </div>
-                                <div>
-                                    <div class="aud-actor__name"><?= esc($row['actor_name']) ?></div>
-                                    <?php if ($row['actor_role']): ?>
-                                        <div class="aud-actor__role"><span class="aud-pill aud-pill--neutral"><?= esc($row['actor_role']) ?></span></div>
-                                    <?php endif ?>
+        <div class="aud-feed">
+            <?php foreach ($dayGroups as $dayLabel => $dayRows): ?>
+                <div class="aud-day">
+                    <div class="aud-day__label"><?= esc($dayLabel) ?></div>
+
+                    <?php foreach ($dayRows as $row): ?>
+                        <?php
+                            $style    = audit_action_style($row['action']);
+                            $isSystem = $row['actor_id'] === null;
+                            $time     = date('g:i A', strtotime($row['created_at']));
+                            $hasDiff  = $row['before_json'] !== null || $row['after_json'] !== null;
+                        ?>
+                        <div class="aud-item">
+                            <div class="aud-item__rail">
+                                <div class="aud-item__dot aud-item__dot--<?= $style['tone'] ?>">
+                                    <span class="material-symbols-outlined" aria-hidden="true"><?= $style['icon'] ?></span>
                                 </div>
                             </div>
-                        </td>
-                        <td>
-                            <span class="aud-action">
-                                <span class="aud-pill aud-pill--<?= $style['tone'] ?>">
-                                    <span class="material-symbols-outlined" aria-hidden="true"><?= $style['icon'] ?></span>
-                                </span>
-                                <code class="aud-action__code"><?= esc($row['action']) ?></code>
-                            </span>
-                        </td>
-                        <td>
-                            <div class="aud-entity__type"><?= esc($row['entity_type']) ?></div>
-                            <?php if ($row['entity_id'] !== null): ?>
-                                <div class="aud-entity__id">#<?= esc($row['entity_id']) ?></div>
-                            <?php endif ?>
-                        </td>
-                        <td class="aud-reason" title="<?= $row['reason'] !== null ? esc($row['reason'], 'attr') : '' ?>">
-                            <?= $row['reason'] !== null ? esc($row['reason']) : '—' ?>
-                        </td>
-                        <td>
-                            <?php if ($row['before_json'] !== null || $row['after_json'] !== null): ?>
-                                <details>
-                                    <summary class="aud-details-toggle">
+                            <div class="aud-item__card">
+                                <div class="aud-item__header">
+                                    <div class="aud-actor">
+                                        <div class="aud-actor__avatar <?= $isSystem ? 'aud-actor__avatar--system' : '' ?>"
+                                             style="<?= $isSystem ? '' : 'background:' . esc(avatar_color($row['actor_name']), 'attr') . ';' ?>" aria-hidden="true">
+                                            <?php if ($isSystem): ?>
+                                                <span class="material-symbols-outlined">smart_toy</span>
+                                            <?php else: ?>
+                                                <?= esc(audit_initials($row['actor_name'])) ?>
+                                            <?php endif ?>
+                                        </div>
+                                        <div>
+                                            <div class="aud-actor__name"><?= esc($row['actor_name']) ?>
+                                                <?php if ($row['actor_role']): ?>
+                                                    <span class="aud-pill aud-pill--neutral"><?= esc($row['actor_role']) ?></span>
+                                                <?php endif ?>
+                                            </div>
+                                            <div class="aud-item__sentence">
+                                                <span class="aud-pill aud-pill--<?= $style['tone'] ?>"><code class="aud-action__code"><?= esc($row['action']) ?></code></span>
+                                                <span class="aud-item__on">on</span>
+                                                <span class="aud-entity__type"><?= esc($row['entity_type']) ?></span>
+                                                <?php if ($row['entity_id'] !== null): ?>
+                                                    <span class="aud-entity__id">#<?= esc($row['entity_id']) ?></span>
+                                                <?php endif ?>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <time class="aud-item__time" datetime="<?= esc($row['created_at']) ?>"><?= esc($time) ?></time>
+                                </div>
+
+                                <?php if ($row['reason'] !== null): ?>
+                                    <div class="aud-reason">
+                                        <span class="material-symbols-outlined" aria-hidden="true">format_quote</span>
+                                        <?= esc($row['reason']) ?>
+                                    </div>
+                                <?php endif ?>
+
+                                <?php if ($hasDiff): ?>
+                                    <button type="button" class="aud-details-toggle" aria-expanded="false">
                                         <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
                                         <span>Details</span>
-                                    </summary>
-                                    <div class="aud-diff">
-                                        <table>
-                                            <thead>
-                                                <tr><th>Field</th><th>Before</th><th>After</th></tr>
-                                            </thead>
-                                            <tbody>
-                                                <?php foreach (audit_diff_rows($row['before_json'], $row['after_json']) as $diff): ?>
-                                                    <tr class="<?= $diff['changed'] ? 'is-changed' : '' ?>">
-                                                        <td class="aud-diff__key"><?= esc($diff['key']) ?></td>
-                                                        <td class="aud-diff__before"><?= audit_diff_cell($diff['has_before'], $diff['before']) ?></td>
-                                                        <td class="aud-diff__after"><?= audit_diff_cell($diff['has_after'], $diff['after']) ?></td>
-                                                    </tr>
-                                                <?php endforeach ?>
-                                            </tbody>
-                                        </table>
+                                    </button>
+                                    <div class="aud-diff" hidden>
+                                        <div class="aud-diff__inner">
+                                            <table>
+                                                <thead>
+                                                    <tr><th>Field</th><th>Before</th><th>After</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                    <?php foreach (audit_diff_rows($row['before_json'], $row['after_json']) as $diff): ?>
+                                                        <tr class="<?= $diff['changed'] ? 'is-changed' : '' ?>">
+                                                            <td class="aud-diff__key"><?= esc($diff['key']) ?></td>
+                                                            <td class="aud-diff__before"><?= audit_diff_cell($diff['has_before'], $diff['before']) ?></td>
+                                                            <td class="aud-diff__after"><?= audit_diff_cell($diff['has_after'], $diff['after']) ?></td>
+                                                        </tr>
+                                                    <?php endforeach ?>
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     </div>
-                                </details>
-                            <?php endif ?>
-                        </td>
-                    </tr>
-                <?php endforeach ?>
-            </tbody>
-        </table>
+                                <?php endif ?>
+                            </div>
+                        </div>
+                    <?php endforeach ?>
+                </div>
+            <?php endforeach ?>
+        </div>
         <div class="aud-pagination-footer">
             <span class="ac-muted" style="font-size:11px;"><?= number_format($total) ?> entries &middot; page <?= (int) $page ?> of <?= (int) $lastPage ?></span>
             <?php if ($lastPage > 1): ?>
@@ -283,4 +310,72 @@ if (! function_exists('audit_initials')) {
     <?php endif ?>
 </div>
 
+<?= $this->endSection() ?>
+
+<?= $this->section('scripts') ?>
+<script>
+/**
+ * Animates each row's before/after panel open/closed by height, instead of
+ * a plain <details> (which just snaps — a table row's height can't be
+ * smoothly interpolated via a CSS-only trick like the grid-rows 0fr/1fr
+ * hack reliably once it's sitting inside a <table>, which is why that
+ * still popped instead of animating).
+ */
+(function () {
+    function expand(panel) {
+        panel.hidden = false;
+        panel.style.height = '0px';
+        // Two rAFs: the first lets the browser apply hidden=false and the
+        // 0px height; the second (next frame) is where the transition to
+        // the real height actually starts, so there's something to
+        // interpolate from instead of jumping straight to it.
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+                panel.style.height = panel.scrollHeight + 'px';
+            });
+        });
+    }
+
+    function collapse(panel) {
+        // Lock in the current rendered height first — "height: auto -> 0"
+        // can't animate, there's no fixed starting value to interpolate from.
+        panel.style.height = panel.scrollHeight + 'px';
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+                panel.style.height = '0px';
+            });
+        });
+    }
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.aud-details-toggle');
+
+        if (! btn) return;
+
+        var panel = btn.nextElementSibling;
+
+        if (! panel || ! panel.classList.contains('aud-diff')) return;
+
+        var opening = btn.getAttribute('aria-expanded') !== 'true';
+
+        btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        opening ? expand(panel) : collapse(panel);
+    });
+
+    document.addEventListener('transitionend', function (e) {
+        if (! e.target.classList.contains('aud-diff') || e.propertyName !== 'height') return;
+
+        var btn = e.target.previousElementSibling;
+
+        if (btn && btn.getAttribute('aria-expanded') === 'true') {
+            // Back to a natural height once open, so content that changes
+            // size later (none here today, but defensive) isn't clipped.
+            e.target.style.height = 'auto';
+        } else {
+            e.target.hidden = true;
+            e.target.style.height = '';
+        }
+    });
+})();
+</script>
 <?= $this->endSection() ?>

@@ -1,7 +1,9 @@
-/* Admin > Audit Logs — stays inside the app's existing design language
-   (ac-page-header, ac-table-card, ac-field, ac-btn, ac-pagination) rather
-   than inventing a separate look; only what's specific to this page's
-   action/entity pills, actor cell, and before/after diff lives here. */
+/* Admin > Audit Logs — a vertical activity feed/timeline rather than a
+   dense table: this log reads as a chronological narrative ("who did what,
+   when"), which a timeline communicates far better than rows and columns,
+   at the cost of fewer entries fitting on screen at once. Stays inside the
+   app's existing design language (ac-page-header, ac-table-card, ac-field,
+   ac-btn, ac-pagination) for everything that isn't specific to the feed. */
 
 .aud-filter-card { padding: 18px 20px 20px; margin-bottom: 18px; }
 .aud-filter-form { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
@@ -15,22 +17,65 @@
 .aud-summary__count { font: var(--text-body); color: var(--color-text-secondary); }
 .aud-summary__count strong { color: var(--color-text-primary); font-weight: 700; }
 
-.aud-table thead th { position: sticky; top: 0; z-index: 1; }
-.aud-table td { vertical-align: top; }
+.aud-feed-card { padding: 8px 24px 4px; }
 
-.aud-actor { display: flex; align-items: center; gap: 10px; }
+/* ---- Day grouping -------------------------------------------------- */
+
+.aud-day + .aud-day { margin-top: 4px; }
+.aud-day__label {
+    position: sticky; top: 0; z-index: 2;
+    padding: 14px 0 10px; margin-left: 46px;
+    background: var(--color-surface, #fff);
+    font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--color-text-secondary);
+}
+
+/* ---- One entry: rail (dot + connecting line) + card ----------------- */
+
+.aud-item { position: relative; display: flex; gap: 14px; align-items: flex-start; }
+
+/* The connecting line belongs to THIS item, running from the bottom of its
+   own dot all the way to the bottom of its own box — since items stack
+   with no gap between them, that box edge lands exactly at the top of the
+   next item's dot, so the line reads as one continuous rail without
+   fiddly negative-offset math. */
+.aud-item::before {
+    content: ''; position: absolute; top: 32px; bottom: 0; left: 15px;
+    width: 2px; background: var(--color-border);
+}
+.aud-day .aud-item:last-child::before { display: none; }
+
+.aud-item__rail { position: relative; width: 32px; flex-shrink: 0; display: flex; justify-content: center; }
+
+.aud-item__dot {
+    width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; z-index: 1;
+    display: flex; align-items: center; justify-content: center; color: #fff;
+    box-shadow: 0 0 0 4px var(--color-surface, #fff);
+}
+.aud-item__dot .material-symbols-outlined { font-size: 17px; }
+.aud-item__dot--success { background: var(--color-success); }
+.aud-item__dot--danger  { background: var(--color-danger); }
+.aud-item__dot--info    { background: var(--color-primary); }
+.aud-item__dot--neutral { background: var(--color-text-tertiary, #9aa0ab); }
+
+.aud-item__card { flex: 1; min-width: 0; padding: 12px 0 20px; }
+
+.aud-item__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.aud-item__time { font-size: 11.5px; color: var(--color-text-secondary); white-space: nowrap; padding-top: 2px; }
+
+.aud-actor { display: flex; align-items: flex-start; gap: 10px; }
 .aud-actor__avatar {
     width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 700; color: #fff; flex-shrink: 0;
+    font-size: 12px; font-weight: 700; color: #fff; flex-shrink: 0; margin-top: 1px;
 }
 .aud-actor__avatar--system { background: var(--color-surface-sunken) !important; color: var(--color-text-secondary) !important; }
 .aud-actor__avatar .material-symbols-outlined { font-size: 16px; }
-.aud-actor__name { font-weight: 600; color: var(--color-text-primary); font-size: 13px; line-height: 1.3; }
-.aud-actor__role { margin-top: 2px; }
+.aud-actor__name { font-weight: 600; color: var(--color-text-primary); font-size: 13.5px; line-height: 1.3; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.aud-action { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.aud-action .material-symbols-outlined { font-size: 15px; }
-.aud-action__code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
+.aud-item__sentence { margin-top: 5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.aud-item__on { color: var(--color-text-secondary); }
+.aud-entity__type { font-weight: 600; color: var(--color-text-primary); }
+.aud-entity__id { color: var(--color-text-secondary); font-size: 11.5px; }
 
 .aud-pill {
     display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
@@ -40,22 +85,54 @@
 .aud-pill--danger  { color: var(--color-danger); background: var(--color-danger-soft, rgba(185,28,28,.1)); }
 .aud-pill--info    { color: var(--color-primary); background: var(--color-primary-soft, rgba(37,99,235,.1)); }
 .aud-pill--neutral { color: var(--color-text-secondary); background: var(--color-border); }
+.aud-action__code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 
-.aud-entity__type { font-weight: 600; color: var(--color-text-primary); font-size: 12.5px; }
-.aud-entity__id { color: var(--color-text-secondary); font-size: 11.5px; }
+.aud-reason {
+    display: flex; align-items: flex-start; gap: 6px; margin-top: 8px;
+    color: var(--color-text-secondary); font-size: 12.5px; font-style: italic;
+}
+.aud-reason .material-symbols-outlined { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
 
-.aud-reason { color: var(--color-text-secondary); font-size: 12.5px; font-style: italic; max-width: 220px; }
+/* ---- Details toggle + diff panel ------------------------------------ */
 
 .aud-details-toggle {
-    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;
-    color: var(--color-primary); cursor: pointer; padding: 4px 8px; border-radius: 6px; list-style: none;
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; font-family: inherit;
+    color: var(--color-primary); cursor: pointer; padding: 4px 8px; margin-top: 6px; margin-left: -8px; border-radius: 6px;
+    background: none; border: none; appearance: none;
+    transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
-.aud-details-toggle::-webkit-details-marker { display: none; }
 .aud-details-toggle:hover { background: var(--color-primary-soft); }
-.aud-details-toggle .material-symbols-outlined { font-size: 16px; transition: transform var(--motion-fast, 160ms) ease; }
-details[open] > .aud-details-toggle .material-symbols-outlined { transform: rotate(90deg); }
+.aud-details-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.aud-details-toggle .material-symbols-outlined {
+    font-size: 16px;
+    transition: transform 220ms var(--ease-standard, cubic-bezier(.4, 0, .2, 1));
+}
+.aud-details-toggle[aria-expanded="true"] .material-symbols-outlined { transform: rotate(90deg); }
 
-.aud-diff { margin-top: 10px; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; }
+/* Smooth open/close for the diff panel. A CSS-only trick (grid-rows
+   0fr->1fr, or a plain <details>) doesn't reliably animate once it's
+   sitting in certain layout contexts — it just snaps to its final height
+   instead of growing frame by frame. A tiny bit of JS (see this page's
+   `scripts` section) measures the panel's real height and transitions a
+   plain `height` to/from it instead, which is reliable everywhere. */
+.aud-diff {
+    overflow: hidden;
+    height: 0;
+    transition: height 240ms var(--ease-standard, cubic-bezier(.4, 0, .2, 1));
+}
+
+.aud-diff__inner {
+    margin-top: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aud-details-toggle .material-symbols-outlined { transition: none; }
+    .aud-diff { transition: none; }
+}
+
 .aud-diff table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .aud-diff th { text-align: left; padding: 7px 12px; background: var(--color-surface-secondary); font-weight: 600; color: var(--color-text-secondary); }
 .aud-diff td { padding: 7px 12px; border-top: 1px solid var(--color-border); vertical-align: top; word-break: break-word; }
@@ -69,5 +146,6 @@ details[open] > .aud-details-toggle .material-symbols-outlined { transform: rota
 @media (max-width: 760px) {
     .aud-filter-form { gap: 12px; }
     .aud-filter-form__actions { margin-left: 0; width: 100%; }
-    .aud-reason { max-width: 140px; }
+    .aud-item__header { flex-direction: column; gap: 4px; }
+    .aud-day__label { margin-left: 0; }
 }
