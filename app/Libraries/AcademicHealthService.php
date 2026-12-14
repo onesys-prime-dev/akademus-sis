@@ -41,6 +41,10 @@ class AcademicHealthService
         $this->checkDepartmentsWithoutChairperson($findings);
         $this->checkInactiveProgramsWithHistoricalStudents($findings);
         $this->checkFacultyAssignmentsForNonActiveTermWithNoEnrollment($findings);
+        $this->checkInvalidDeanAssignment($findings);
+        $this->checkCollegesWithoutDean($findings);
+        $this->checkStaleDeanDelegations($findings);
+        $this->checkDuplicateCollegeCodes($findings);
 
         return $findings;
     }
@@ -433,6 +437,120 @@ class AcademicHealthService
             $this->add($findings, 'informational', 'scheduling', 'faculty_assignment', (int) $r['assignment_id'],
                 "\"{$r['username']}\" is plotted for {$r['subject_code']} ({$r['program']} · {$r['year_level']} · {$r['section']}, {$r['academic_year']}) — not the currently active term ({$activeYear}) — with zero students ever enrolled in that slot.",
                 'Not necessarily a problem — a chairperson may be legitimately pre-plotting an upcoming term early. Worth a look if this doesn\'t look like near-term planning (e.g. leftover test/demo plotting) — remove it from Schedule Plotting (or delete the plotted_schedules/faculty_assignments rows directly) if so.');
+        }
+    }
+
+    /**
+     * Dean's equivalent of checkInvalidChairpersonAssignment() — a user in
+     * the 'dean' group has their primary college slot (users.department_id,
+     * confusingly named but points at colleges.college_id) either unset or
+     * pointing at a college that no longer exists. There's no FK on that
+     * column, so both are possible from direct data edits.
+     */
+    private function checkInvalidDeanAssignment(array &$findings): void
+    {
+        $db = db_connect();
+
+        $deans = $db->table('users u')
+            ->select('u.id, u.username, u.department_id')
+            ->join('auth_groups_users g', 'g.user_id = u.id')
+            ->where('g.group', 'dean')
+            ->where('u.deleted_at', null)
+            ->get()->getResultArray();
+
+        foreach ($deans as $d) {
+            if ($d['department_id'] === null) {
+                $this->add($findings, 'warning', 'dean', 'user', (int) $d['id'],
+                    "Dean \"{$d['username']}\" has no College assigned.",
+                    'Assign them to a College from the College page.');
+                continue;
+            }
+
+            $exists = $db->table('colleges')->where('college_id', $d['department_id'])->countAllResults() > 0;
+
+            if (! $exists) {
+                $this->add($findings, 'critical', 'dean', 'user', (int) $d['id'],
+                    "Dean \"{$d['username']}\" is assigned to a College that no longer exists.",
+                    'Reassign them to a valid College immediately.');
+            }
+        }
+    }
+
+    /**
+     * Dean's equivalent of checkDepartmentsWithoutChairperson() — a college
+     * with neither a primary dean (users.department_id) nor a delegated one
+     * (department_deans row).
+     */
+    private function checkCollegesWithoutDean(array &$findings): void
+    {
+        $db = db_connect();
+
+        $colleges = $db->table('colleges')->get()->getResultArray();
+        $headed   = array_map('intval', array_column(
+            $db->table('users u')->select('u.department_id')
+                ->join('auth_groups_users g', 'g.user_id = u.id')
+                ->where('g.group', 'dean')
+                ->where('u.department_id IS NOT NULL')
+                ->where('u.deleted_at', null)
+                ->get()->getResultArray(),
+            'department_id'
+        ));
+        $delegated = array_map('intval', array_column($db->table('department_deans')->select('college_id')->get()->getResultArray(), 'college_id'));
+
+        foreach ($colleges as $c) {
+            $id = (int) $c['college_id'];
+
+            if (! in_array($id, $headed, true) && ! in_array($id, $delegated, true)) {
+                $this->add($findings, 'warning', 'dean', 'college', $id,
+                    "College \"{$c['name']}\" has no Dean (primary or delegated).",
+                    'Assign a Dean from the College page — otherwise nobody can manage its departments/programs at the college level.');
+            }
+        }
+    }
+
+    /**
+     * Dean's equivalent of checkStaleSchedulerDelegations() — a
+     * department_deans row referencing a missing College or user. The
+     * table's FK constraints should prevent this, but the scheduler
+     * delegation table has the same guarantee and is checked anyway, so
+     * this is checked for the same defense-in-depth reason.
+     */
+    private function checkStaleDeanDelegations(array &$findings): void
+    {
+        $db = db_connect();
+
+        $stale = $db->table('department_deans dd')
+            ->select('dd.id, dd.user_id, dd.college_id')
+            ->join('colleges c', 'c.college_id = dd.college_id', 'left')
+            ->join('users u', 'u.id = dd.user_id', 'left')
+            ->where('(c.college_id IS NULL OR u.id IS NULL)', null, false)
+            ->get()->getResultArray();
+
+        foreach ($stale as $r) {
+            $this->add($findings, 'critical', 'dean', 'department_deans', (int) $r['id'],
+                'A dean delegation references a missing College or user.',
+                'This should be prevented by a foreign key — remove the stale delegation row.');
+        }
+    }
+
+    /**
+     * College's equivalent of checkDuplicateDepartmentCodes() /
+     * checkDuplicateProgramCodes() — college codes are validated unique at
+     * creation (is_unique[colleges.code]), but, as with the other two
+     * levels, that's an app-level guard, not a database constraint.
+     */
+    private function checkDuplicateCollegeCodes(array &$findings): void
+    {
+        $rows = db_connect()->table('colleges')
+            ->select('code, COUNT(*) AS n, GROUP_CONCAT(college_id) AS ids')
+            ->groupBy('code')
+            ->having('n >', 1)
+            ->get()->getResultArray();
+
+        foreach ($rows as $r) {
+            $this->add($findings, 'critical', 'hierarchy', 'college', $r['ids'],
+                "College code \"{$r['code']}\" is used by {$r['n']} Colleges.",
+                'College codes must be unique — rename or merge the duplicates.');
         }
     }
 }
