@@ -506,14 +506,34 @@ class UserController extends BaseController
                 if ($student !== null) {
                     $dateOfBirth = trim((string) $this->request->getPost('date_of_birth'));
 
-                    (new StudentModel())->update((int) $student['student_id'], [
+                    $studentUpdate = [
                         'date_of_birth'            => $dateOfBirth !== '' ? $dateOfBirth : null,
                         'gender'                   => trim((string) $this->request->getPost('gender')) ?: null,
                         'home_address'             => trim((string) $this->request->getPost('home_address')) ?: null,
                         'city'                     => trim((string) $this->request->getPost('city')) ?: null,
                         'emergency_contact_name'   => trim((string) $this->request->getPost('emergency_contact_name')) ?: null,
                         'emergency_contact_number' => trim((string) $this->request->getPost('emergency_contact_number')) ?: null,
-                    ]);
+                    ];
+
+                    // A section reassignment here can move a student to a
+                    // DIFFERENT program (e.g. BSCS -> BSIT), same as store()
+                    // resolves for a brand-new student. Without this, the
+                    // row's program_id/curriculum_id silently goes stale:
+                    // enrollOne()'s outsideCurriculum() check then rejects
+                    // every one of the new section's subjects as "not part
+                    // of your assigned curriculum" forever, since nothing
+                    // else in the system ever re-derives these two columns.
+                    $newSection = $sectionId !== null ? (new SectionModel())->find((int) $sectionId) : null;
+                    $newProgramId = $newSection !== null
+                        ? ($newSection['program_id'] !== null ? (int) $newSection['program_id'] : CollegeModel::programIdOfName($newSection['program']))
+                        : null;
+
+                    if ($newProgramId !== null && (int) $student['program_id'] !== $newProgramId) {
+                        $studentUpdate['program_id']    = $newProgramId;
+                        $studentUpdate['curriculum_id'] = (new CurriculumModel())->liveFor($newProgramId)['curriculum_id'] ?? null;
+                    }
+
+                    (new StudentModel())->update((int) $student['student_id'], $studentUpdate);
                 }
             }
         }

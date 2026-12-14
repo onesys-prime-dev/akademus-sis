@@ -1116,6 +1116,15 @@ body.ac-scroll-locked .ac-content { overflow: hidden; }
 .uc-modal__actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 .uc-modal__actions .ac-btn { flex: 1 1 auto; }
 
+.ac-field {
+    /* Grid items (e.g. the Role/College row) default to a min-width based
+       on their content's intrinsic size. A <select> with long option text
+       (like a long college name) can then force the grid track — and the
+       whole modal body — wider than the panel, causing horizontal overflow
+       instead of the select just truncating its own text. */
+    min-width: 0;
+}
+
 .ac-field label {
     font-size: 11px;
     font-weight: 700;
@@ -1134,6 +1143,10 @@ body.ac-scroll-locked .ac-content { overflow: hidden; }
     outline: none;
     box-sizing: border-box;
     background: var(--color-surface);
+}
+
+select.ac-input {
+    text-overflow: ellipsis;
 }
 
 .ac-input:focus {

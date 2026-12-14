@@ -594,6 +594,15 @@
         return value === '' || value === null || value === undefined ? null : Number(value);
     }
 
+    // See custom-select.js: assigning .value directly (as acOpenEdit and
+    // acCascadeSections do throughout, to restore an existing account's
+    // data) never updates the enhanced custom select's visible label on
+    // its own — this nudges it to resync without re-firing 'change'.
+    function acSyncSelect(id) {
+        var el = document.getElementById(id);
+        if (el) el.dispatchEvent(new Event('cs:sync'));
+    }
+
     /**
      * Rebuilds the Department select from the chosen College, and the
      * Section select from the chosen Department (and Year Level), for
@@ -621,11 +630,13 @@
                 subDeptEl.appendChild(opt);
             });
         subDeptEl.value = keepSubDept !== null ? String(keepSubDept) : '';
+        acSyncSelect(subDeptEl.id);
 
         var subDeptId = acNum(subDeptEl.value);
 
         if (preselect) {
             yearLevelEl.value = preselect.yearLevel || '';
+            acSyncSelect(yearLevelEl.id);
         }
         var yearLevel = yearLevelEl.value || null;
 
@@ -643,6 +654,7 @@
                 sectionEl.appendChild(opt);
             });
         sectionEl.value = keepSection !== null ? String(keepSection) : '';
+        acSyncSelect(sectionEl.id);
     }
 
     function acToggleDeptField() {
@@ -680,6 +692,7 @@
                 chairDeptEl.appendChild(opt);
             });
         chairDeptEl.value = keep !== null ? String(keep) : '';
+        acSyncSelect(chairDeptEl.id);
     }
 
     // Reuses the same create/reassign-chairperson endpoint and business
@@ -728,8 +741,11 @@
             var sectionId    = acNum(user.section_id);
 
             document.getElementById('acEditRoleSelect').value = user.group;
+            acSyncSelect('acEditRoleSelect');
             document.getElementById('acEditDeptSelect').value = departmentId !== null ? String(departmentId) : '';
+            acSyncSelect('acEditDeptSelect');
             document.getElementById('acEditEmpStatusSelect').value = user.employment_status || '';
+            acSyncSelect('acEditEmpStatusSelect');
 
             // The student's actual department/year-level/section is
             // derived from their current section (the source of truth),
@@ -755,6 +771,7 @@
             // showing the placeholder even though the real value updated.
             acEditDobEl.dispatchEvent(new Event('change'));
             document.getElementById('acEditGender').value = personal.gender || '';
+            acSyncSelect('acEditGender');
             document.getElementById('acEditHomeAddress').value = personal.home_address || '';
             document.getElementById('acEditCity').value = personal.city || '';
             document.getElementById('acEditEmName').value = personal.emergency_contact_name || '';

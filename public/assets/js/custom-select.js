@@ -209,6 +209,15 @@ window.enhanceSelect = function (select) {
         .observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['selected', 'disabled'] });
     select.addEventListener('change', syncLabel);
 
+    // Setting `select.value = ...` from a page's own script (e.g. filling
+    // in an edit modal's fields) is a property write, not a native 'change'
+    // event or an attribute mutation — neither listener above fires, so the
+    // trigger keeps showing whatever label it had when the modal opened.
+    // A page can dispatch this custom event after such an assignment to
+    // force a resync without also triggering the select's own 'change'
+    // handlers (which dispatching a real 'change' event would).
+    select.addEventListener('cs:sync', syncLabel);
+
     syncLabel();
     syncDisabled();
     return { sync: syncLabel, close: close, trigger: trigger };
