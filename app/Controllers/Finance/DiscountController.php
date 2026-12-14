@@ -44,12 +44,26 @@ class DiscountController extends BaseController
             return redirect()->to('/finance/discounts')->with('errors', $this->validator->getErrors());
         }
 
-        (new DiscountTypeModel())->insert([
+        $newValues = [
             'name'          => $this->request->getPost('name'),
             'code'          => strtoupper((string) $this->request->getPost('code')),
             'value_type'    => $this->request->getPost('value_type'),
             'default_value' => (float) $this->request->getPost('default_value'),
-        ]);
+        ];
+
+        (new DiscountTypeModel())->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'discount_type.created',
+            'discount_type',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'finance'
+        );
 
         return redirect()->to('/finance/discounts')->with('message', 'Discount type added.');
     }
@@ -63,7 +77,19 @@ class DiscountController extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $types->update($id, ['is_active' => $type['is_active'] ? 0 : 1]);
+        $newStatus = $type['is_active'] ? 0 : 1;
+        $types->update($id, ['is_active' => $newStatus]);
+
+        (new AuditLogModel())->record(
+            'discount_type.status_changed',
+            'discount_type',
+            $id,
+            ['is_active' => (int) $type['is_active']],
+            ['is_active' => $newStatus],
+            null,
+            (int) auth()->id(),
+            'finance'
+        );
 
         return redirect()->to('/finance/discounts')->with('message', $type['is_active'] ? 'Discount type deactivated.' : 'Discount type activated.');
     }

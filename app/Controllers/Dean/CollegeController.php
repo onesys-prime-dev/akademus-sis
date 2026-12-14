@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Libraries\DeanPortal;
 use App\Libraries\SchedulingAuthorization;
 use App\Models\AcademicYearModel;
+use App\Models\AuditLogModel;
 use App\Models\CollegeModel;
 use App\Models\DepartmentModel;
 use App\Models\FacultyAssignmentModel;
@@ -245,7 +246,7 @@ class CollegeController extends BaseController
      */
     public function update($id)
     {
-        $this->requireCollege((int) $id);
+        $college = $this->requireCollege((int) $id);
 
         $rules = [
             'name'             => 'required|max_length[100]',
@@ -257,11 +258,24 @@ class CollegeController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        (new CollegeModel())->update($id, [
+        $newValues = [
             'name'             => $this->request->getPost('name'),
             'location'         => $this->request->getPost('location') ?: null,
             'established_year' => $this->request->getPost('established_year') ?: null,
-        ]);
+        ];
+
+        (new CollegeModel())->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'college.updated',
+            'college',
+            $id,
+            ['name' => $college['name'], 'location' => $college['location'] ?? null, 'established_year' => $college['established_year'] ?? null],
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'dean'
+        );
 
         return redirect()->to("/dean/college/{$id}")->with('message', 'College details updated.');
     }
@@ -297,6 +311,18 @@ class CollegeController extends BaseController
             'code'       => $code,
             'name'       => $name,
         ]);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'department.created',
+            'sub_department',
+            $insertId,
+            null,
+            ['college_id' => $id, 'code' => $code, 'name' => $name],
+            null,
+            (int) auth()->id(),
+            'dean'
+        );
 
         return redirect()->to("/dean/college/{$id}")->with('message', 'Department added.');
     }
@@ -434,6 +460,17 @@ class CollegeController extends BaseController
             if ($user !== null && $user->inGroup('faculty')) {
                 $user->removeGroup('faculty');
             }
+
+            (new AuditLogModel())->record(
+                'faculty_department.removed',
+                'faculty_department',
+                $deptId,
+                $row,
+                null,
+                'Last remaining affiliation, opted out entirely',
+                $myId,
+                'dean'
+            );
         } else {
             $result = $fd->removeAffiliation($userId, (int) $deptId, $myId, 'dean');
 
@@ -513,6 +550,17 @@ class CollegeController extends BaseController
             ]);
 
         $db->transComplete();
+
+        (new AuditLogModel())->record(
+            'department.chair_assigned',
+            'sub_department',
+            $id,
+            null,
+            ['user_id' => $user->id, 'username' => $username],
+            null,
+            (int) auth()->id(),
+            'dean'
+        );
 
         $message = "{$username} assigned as chairperson of {$department['name']}.";
 
@@ -596,6 +644,17 @@ class CollegeController extends BaseController
 
         $db->transComplete();
 
+        (new AuditLogModel())->record(
+            'department.chair_assigned',
+            'sub_department',
+            $id,
+            null,
+            ['user_id' => $user->id, 'username' => $user->username],
+            null,
+            (int) auth()->id(),
+            'dean'
+        );
+
         return redirect()->to("/dean/college/departments/{$id}")->with('message', $message);
     }
 
@@ -631,6 +690,17 @@ class CollegeController extends BaseController
                 ->where('user_id', $userId)
                 ->delete();
         }
+
+        (new AuditLogModel())->record(
+            'department.chair_removed',
+            'sub_department',
+            $id,
+            ['user_id' => $user->id, 'username' => $user->username],
+            null,
+            null,
+            (int) auth()->id(),
+            'dean'
+        );
 
         return redirect()->to("/dean/college/departments/{$id}")->with('message', "{$user->username} removed as chairperson of {$department['name']}.");
     }

@@ -5,6 +5,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\FinancePortal;
 use App\Libraries\RegistrarPortal;
+use App\Models\AuditLogModel;
 use App\Models\FeeTypeModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -63,12 +64,26 @@ class FeeTypeController extends BaseController
             return redirect()->to($this->baseUrl())->with('errors', $this->validator->getErrors());
         }
 
-        (new FeeTypeModel())->insert([
+        $newValues = [
             'category'   => $this->request->getPost('category'),
             'code'       => strtoupper((string) $this->request->getPost('code')),
             'name'       => $this->request->getPost('name'),
             'sort_order' => (int) ($this->request->getPost('sort_order') ?: 0),
-        ]);
+        ];
+
+        (new FeeTypeModel())->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'fee_type.created',
+            'fee_type',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            $this->portal()
+        );
 
         return redirect()->to($this->baseUrl())->with('message', 'Fee type added.');
     }
@@ -86,16 +101,30 @@ class FeeTypeController extends BaseController
         }
 
         $feeTypes = new FeeTypeModel();
+        $feeType  = $feeTypes->find($id);
 
-        if ($feeTypes->find($id) === null) {
+        if ($feeType === null) {
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $feeTypes->update($id, [
+        $newValues = [
             'category'   => $this->request->getPost('category'),
             'name'       => $this->request->getPost('name'),
             'sort_order' => (int) ($this->request->getPost('sort_order') ?: 0),
-        ]);
+        ];
+
+        $feeTypes->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'fee_type.updated',
+            'fee_type',
+            $id,
+            ['category' => $feeType['category'], 'name' => $feeType['name'], 'sort_order' => $feeType['sort_order']],
+            $newValues,
+            null,
+            (int) auth()->id(),
+            $this->portal()
+        );
 
         return redirect()->to($this->baseUrl())->with('message', 'Fee type updated.');
     }
@@ -109,7 +138,19 @@ class FeeTypeController extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $feeTypes->update($id, ['is_active' => $feeType['is_active'] ? 0 : 1]);
+        $newStatus = $feeType['is_active'] ? 0 : 1;
+        $feeTypes->update($id, ['is_active' => $newStatus]);
+
+        (new AuditLogModel())->record(
+            'fee_type.status_changed',
+            'fee_type',
+            $id,
+            ['is_active' => (int) $feeType['is_active']],
+            ['is_active' => $newStatus],
+            null,
+            (int) auth()->id(),
+            $this->portal()
+        );
 
         return redirect()->to($this->baseUrl())->with('message', $feeType['is_active'] ? 'Fee type deactivated.' : 'Fee type activated.');
     }

@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\AuditLogModel;
 use App\Models\GradingScaleModel;
 
 /**
@@ -74,6 +75,18 @@ class GradingScaleController extends BaseController
         }
 
         $this->scaleModel->insert($data);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'grading_scale.created',
+            'grading_scale',
+            $insertId,
+            null,
+            $data,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()->to('/admin/grading-scales')->with('message', 'Grading scale added successfully.');
     }
@@ -87,6 +100,17 @@ class GradingScaleController extends BaseController
         }
 
         $this->scaleModel->setActive($id);
+
+        (new AuditLogModel())->record(
+            'grading_scale.activated',
+            'grading_scale',
+            $id,
+            null,
+            ['name' => $scale['name']],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()->to('/admin/grading-scales')->with('message', "{$scale['name']} set as the active grading scale.");
     }

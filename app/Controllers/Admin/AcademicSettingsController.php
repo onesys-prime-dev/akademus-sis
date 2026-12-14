@@ -5,6 +5,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\AcademicHourResolver;
 use App\Libraries\AcademicStandingService;
+use App\Models\AuditLogModel;
 
 class AcademicSettingsController extends BaseController
 {
@@ -65,6 +66,19 @@ class AcademicSettingsController extends BaseController
                 ->withInput()
                 ->with('errors', $this->validator->getErrors());
         }
+
+        $before = [
+            'lectureHoursPerUnit'   => setting('Academic.lectureHoursPerUnit'),
+            'labHoursPerUnit'       => setting('Academic.labHoursPerUnit'),
+            'maxFacultyUnits'       => setting('Academic.maxFacultyUnits'),
+            'maxMeetingsPerWeek'    => setting('Academic.maxMeetingsPerWeek'),
+            'partTimeMaxUnits'      => setting('Academic.partTimeMaxUnits'),
+            'maxStudentUnits'       => setting('Academic.maxStudentUnits'),
+            'enlistmentWindowMode'  => setting('Enlistment.windowMode'),
+            'incCompletionMonths'   => setting('Academic.incCompletionMonths'),
+            'gradingWeights'        => setting('Academic.gradingWeights'),
+            'standingThresholds'    => setting('Academic.standingThresholds'),
+        ];
 
         // Every field below this comment is optional on submit — a form
         // that only posts the original (pre-Batch-3) fields, or any other
@@ -128,6 +142,30 @@ class AcademicSettingsController extends BaseController
                 'dismissal_failed_units' => (int) $standingPost['dismissal_failed_units'],
             ]);
         }
+
+        $after = [
+            'lectureHoursPerUnit'   => setting('Academic.lectureHoursPerUnit'),
+            'labHoursPerUnit'       => setting('Academic.labHoursPerUnit'),
+            'maxFacultyUnits'       => setting('Academic.maxFacultyUnits'),
+            'maxMeetingsPerWeek'    => setting('Academic.maxMeetingsPerWeek'),
+            'partTimeMaxUnits'      => setting('Academic.partTimeMaxUnits'),
+            'maxStudentUnits'       => setting('Academic.maxStudentUnits'),
+            'enlistmentWindowMode'  => setting('Enlistment.windowMode'),
+            'incCompletionMonths'   => setting('Academic.incCompletionMonths'),
+            'gradingWeights'        => setting('Academic.gradingWeights'),
+            'standingThresholds'    => setting('Academic.standingThresholds'),
+        ];
+
+        (new AuditLogModel())->record(
+            'academic_settings.updated',
+            'academic_settings',
+            null,
+            $before,
+            $after,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/academic-settings')

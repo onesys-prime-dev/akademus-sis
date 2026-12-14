@@ -46,5 +46,16 @@ class FacultyAvailabilityModel extends Model
         }
 
         $this->db->transComplete();
+
+        (new AuditLogModel())->record(
+            'faculty_availability.submitted',
+            'faculty_availability',
+            $ayId,
+            null,
+            ['user_id' => $userId, 'slot_count' => count($rows)],
+            null,
+            $userId,
+            'faculty'
+        );
     }
 }

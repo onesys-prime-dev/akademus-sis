@@ -299,6 +299,17 @@ class UserController extends BaseController
                 : "{$username} was created without a section, so they have no real schedule yet — their Tuition & Fees page shows a curriculum-based estimate until they're assigned one and enrolled.";
         }
 
+        (new AuditLogModel())->record(
+            'user.created',
+            'user',
+            $user->id,
+            null,
+            ['username' => $username, 'email' => $email, 'role' => $role],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         $redirect = redirect()
             ->to('/admin/users')
             ->with('credential', [
@@ -460,9 +471,24 @@ class UserController extends BaseController
                 ->with('errors', ['username' => 'An account with that name already exists.']);
         }
 
+        $beforeProfile = ['username' => $user->username, 'email' => $user->email];
+
         $user->username = $username;
         $user->email    = $email;
         $users->save($user);
+
+        if ($beforeProfile !== ['username' => $username, 'email' => $email]) {
+            (new AuditLogModel())->record(
+                'user.updated',
+                'user',
+                $id,
+                $beforeProfile,
+                ['username' => $username, 'email' => $email],
+                null,
+                (int) auth()->id(),
+                'admin'
+            );
+        }
 
         if (! $isChair) {
             $role         = $this->request->getPost('role');
@@ -492,13 +518,40 @@ class UserController extends BaseController
                 );
             }
 
+            $beforeAssignment = db_connect()->table('users')
+                ->select('department_id, section_id, employment_status')
+                ->where('id', $id)
+                ->get()
+                ->getRowArray();
+
+            $employmentStatus = $role === 'faculty' ? ($this->request->getPost('employment_status') ?: null) : null;
+
             db_connect()->table('users')
                 ->where('id', $id)
                 ->update([
                     'department_id'     => $departmentId,
                     'section_id'        => $sectionId,
-                    'employment_status' => $role === 'faculty' ? ($this->request->getPost('employment_status') ?: null) : null,
+                    'employment_status' => $employmentStatus,
                 ]);
+
+            $afterAssignment = [
+                'department_id'     => $departmentId,
+                'section_id'        => $sectionId,
+                'employment_status' => $employmentStatus,
+            ];
+
+            if ($beforeAssignment !== $afterAssignment) {
+                (new AuditLogModel())->record(
+                    'user.updated',
+                    'user',
+                    $id,
+                    $beforeAssignment,
+                    $afterAssignment,
+                    null,
+                    (int) auth()->id(),
+                    'admin'
+                );
+            }
 
             if ($role === 'student') {
                 $student = (new StudentModel())->where('user_id', $id)->first();
@@ -593,6 +646,17 @@ class UserController extends BaseController
             null
         );
 
+        (new AuditLogModel())->record(
+            'user.password_reset',
+            'user',
+            $id,
+            null,
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         return redirect()
             ->to('/admin/users')
             ->with('credential', [
@@ -615,6 +679,17 @@ class UserController extends BaseController
         $user->active = 1;
         $users->save($user);
 
+        (new AuditLogModel())->record(
+            'user.activated',
+            'user',
+            $id,
+            ['active' => 0],
+            ['active' => 1],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         return redirect()
             ->to('/admin/users')
             ->with('message', 'Account activated.');
@@ -631,6 +706,17 @@ class UserController extends BaseController
 
         $user->active = 0;
         $users->save($user);
+
+        (new AuditLogModel())->record(
+            'user.deactivated',
+            'user',
+            $id,
+            ['active' => 1],
+            ['active' => 0],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/users')

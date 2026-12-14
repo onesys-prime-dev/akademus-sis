@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\AuditLogModel;
 use App\Models\CollegeModel;
 use App\Models\DepartmentModel;
 use CodeIgniter\Shield\Entities\User;
@@ -87,10 +88,24 @@ class CollegeController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
-        $this->collegeModel->insert([
+        $newValues = [
             'code' => strtoupper($this->request->getPost('code')),
             'name' => $this->request->getPost('name'),
-        ]);
+        ];
+
+        $this->collegeModel->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'college.created',
+            'college',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/colleges')
@@ -119,12 +134,25 @@ class CollegeController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
-        $this->collegeModel->update($id, [
+        $newValues = [
             'code'             => strtoupper($this->request->getPost('code')),
             'name'             => $this->request->getPost('name'),
             'location'         => $this->request->getPost('location') ?: null,
             'established_year' => $this->request->getPost('established_year') ?: null,
-        ]);
+        ];
+
+        $this->collegeModel->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'college.updated',
+            'college',
+            $id,
+            ['code' => $college['code'], 'name' => $college['name'], 'location' => $college['location'] ?? null, 'established_year' => $college['established_year'] ?? null],
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/colleges/{$id}")
@@ -198,6 +226,17 @@ class CollegeController extends BaseController
             ->where('id', $user->id)
             ->update(['department_id' => $id]);
 
+        (new AuditLogModel())->record(
+            'college.dean_assigned',
+            'college',
+            $id,
+            null,
+            ['user_id' => $user->id, 'username' => $username],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         $message = "{$username} assigned as dean of {$college['name']}.";
 
         if ($tempPassword) {
@@ -240,6 +279,17 @@ class CollegeController extends BaseController
         }
 
         $this->collegeModel->delete($id);
+
+        (new AuditLogModel())->record(
+            'college.deleted',
+            'college',
+            $id,
+            $college,
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/colleges')
@@ -290,6 +340,18 @@ class CollegeController extends BaseController
             'code'       => $code,
             'name'       => $name,
         ]);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'department.created',
+            'sub_department',
+            $insertId,
+            null,
+            ['college_id' => $id, 'code' => $code, 'name' => $name],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/colleges/{$id}")
@@ -378,6 +440,17 @@ class CollegeController extends BaseController
                 ->where('user_id', $userId)
                 ->delete();
         }
+
+        (new AuditLogModel())->record(
+            'college.dean_removed',
+            'college',
+            $id,
+            ['user_id' => $user->id, 'username' => $user->username],
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/colleges/{$id}")

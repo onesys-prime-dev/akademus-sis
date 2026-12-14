@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\AuditLogModel;
 use App\Models\CurriculumSubjectModel;
 use App\Models\CurriculumModel;
 use App\Models\SubjectModel;
@@ -192,7 +193,7 @@ class CurriculumSubjectController extends BaseController
             return $this->fail("{$subject['subject_code']} is already assigned to this term.");
         }
 
-        $this->curriculumSubjectModel->insert([
+        $newValues = [
             'curriculum_id' => $curriculumId,
             'subject_id'    => $subjectId,
             'year_level'    => $yearLevel,
@@ -200,7 +201,21 @@ class CurriculumSubjectController extends BaseController
             'is_required'   => 1,
             'is_laboratory' => $isLab === null ? null : (bool) $isLab,
             'is_active'     => 1,
-        ]);
+        ];
+
+        $this->curriculumSubjectModel->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'curriculum_subject.added',
+            'curriculum_subject',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return $this->response->setJSON(['ok' => true]);
     }
@@ -214,6 +229,17 @@ class CurriculumSubjectController extends BaseController
         }
 
         $this->curriculumSubjectModel->delete((int) $curriculumSubjectId);
+
+        (new AuditLogModel())->record(
+            'curriculum_subject.removed',
+            'curriculum_subject',
+            (int) $curriculumSubjectId,
+            $row,
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return $this->response->setJSON(['ok' => true]);
     }
@@ -232,6 +258,17 @@ class CurriculumSubjectController extends BaseController
         $this->curriculumSubjectModel->update((int) $curriculumSubjectId, [
             'is_laboratory' => $isLab === null ? null : (bool) $isLab,
         ]);
+
+        (new AuditLogModel())->record(
+            'curriculum_subject.updated',
+            'curriculum_subject',
+            (int) $curriculumSubjectId,
+            ['is_laboratory' => $row['is_laboratory']],
+            ['is_laboratory' => $isLab === null ? null : (bool) $isLab],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return $this->response->setJSON(['ok' => true]);
     }

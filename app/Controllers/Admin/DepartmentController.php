@@ -187,10 +187,23 @@ class DepartmentController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
-        $this->departmentModel->update($id, [
+        $newValues = [
             'code' => strtoupper($this->request->getPost('code')),
             'name' => $this->request->getPost('name'),
-        ]);
+        ];
+
+        $this->departmentModel->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'department.updated',
+            'sub_department',
+            $id,
+            ['code' => $department['code'], 'name' => $department['name']],
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")
@@ -295,6 +308,17 @@ class DepartmentController extends BaseController
 
         $db->transComplete();
 
+        (new AuditLogModel())->record(
+            'department.chair_assigned',
+            'sub_department',
+            $id,
+            null,
+            ['user_id' => $user->id, 'username' => $username],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         $message = "{$username} assigned as chairperson of {$department['name']}.";
 
         if ($tempPassword) {
@@ -389,6 +413,17 @@ class DepartmentController extends BaseController
 
         $db->transComplete();
 
+        (new AuditLogModel())->record(
+            'department.chair_assigned',
+            'sub_department',
+            $id,
+            null,
+            ['user_id' => $user->id, 'username' => $user->username],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         return redirect()
             ->to("/admin/departments/{$id}")
             ->with('message', $message);
@@ -439,6 +474,17 @@ class DepartmentController extends BaseController
                 ->where('user_id', $user->id)
                 ->delete();
         }
+
+        (new AuditLogModel())->record(
+            'department.chair_removed',
+            'sub_department',
+            $id,
+            ['user_id' => $user->id, 'username' => $user->username],
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")
@@ -562,6 +608,18 @@ class DepartmentController extends BaseController
             'program_code'  => strtoupper($this->request->getPost('program_code')),
             'program_name'  => $name,
         ]);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'program.created',
+            'program',
+            $insertId,
+            null,
+            ['department_id' => $id, 'program_code' => strtoupper($this->request->getPost('program_code')), 'program_name' => $name],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")
@@ -576,7 +634,19 @@ class DepartmentController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        $this->departmentModel->update($id, ['is_active' => $department['is_active'] ? 0 : 1]);
+        $newStatus = $department['is_active'] ? 0 : 1;
+        $this->departmentModel->update($id, ['is_active' => $newStatus]);
+
+        (new AuditLogModel())->record(
+            'department.status_changed',
+            'sub_department',
+            $id,
+            ['is_active' => (int) $department['is_active']],
+            ['is_active' => $newStatus],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")
@@ -729,6 +799,17 @@ class DepartmentController extends BaseController
                 'employment_status' => $this->request->getPost('employment_status') ?: null,
             ]);
 
+        (new AuditLogModel())->record(
+            'user.created',
+            'user',
+            $user->id,
+            null,
+            ['username' => $username, 'email' => $email, 'role' => 'faculty', 'sub_department_id' => $id],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         return redirect()
             ->to("/admin/departments/{$id}")
             ->with('message', "{$username} added to {$department['name']}. Temporary password: {$tempPassword} (share this with them — it won't be shown again).");
@@ -872,6 +953,8 @@ class DepartmentController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
+        $before = ['username' => $user->username, 'email' => $user->email];
+
         $user->username = $this->request->getPost('username');
         $user->email    = $this->request->getPost('email');
         $users->save($user);
@@ -879,6 +962,17 @@ class DepartmentController extends BaseController
         db_connect()->table('users')
             ->where('id', $user->id)
             ->update(['employment_status' => $this->request->getPost('employment_status') ?: null]);
+
+        (new AuditLogModel())->record(
+            'user.updated',
+            'user',
+            $userId,
+            $before,
+            ['username' => $user->username, 'email' => $user->email, 'employment_status' => $this->request->getPost('employment_status') ?: null],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")
@@ -894,8 +988,20 @@ class DepartmentController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        $user->active = $user->active ? 0 : 1;
+        $before        = (int) $user->active;
+        $user->active  = $user->active ? 0 : 1;
         $users->save($user);
+
+        (new AuditLogModel())->record(
+            $user->active ? 'user.activated' : 'user.deactivated',
+            'user',
+            $userId,
+            ['active' => $before],
+            ['active' => (int) $user->active],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")
@@ -913,6 +1019,17 @@ class DepartmentController extends BaseController
 
         $username = $user->username;
         $users->delete($userId);
+
+        (new AuditLogModel())->record(
+            'user.deleted',
+            'user',
+            $userId,
+            ['username' => $username],
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to("/admin/departments/{$id}")

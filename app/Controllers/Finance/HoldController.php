@@ -109,6 +109,17 @@ class HoldController extends BaseController
             return redirect()->back()->with('errors', [$result['error']]);
         }
 
+        (new AuditLogModel())->record(
+            'promissory_note.recorded',
+            'promissory_note',
+            $result['id'] ?? null,
+            null,
+            ['student_id' => (int) $studentId, 'amount' => (float) $this->request->getPost('amount'), 'promised_date' => (string) $this->request->getPost('promised_date')],
+            (string) $this->request->getPost('reason'),
+            (int) auth()->id(),
+            'finance'
+        );
+
         return redirect()->to('/finance/holds/student/' . $studentId)->with('message', 'Promissory note recorded.');
     }
 
@@ -125,6 +136,17 @@ class HoldController extends BaseController
         if (! $result['ok']) {
             return redirect()->back()->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'promissory_note.resolved',
+            'promissory_note',
+            (int) $noteId,
+            null,
+            ['resolution' => $status],
+            null,
+            (int) auth()->id(),
+            'finance'
+        );
 
         return redirect()->to('/finance/holds/student/' . $studentId)->with('message', 'Promissory note updated.');
     }

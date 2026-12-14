@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\ResponseInterface;
+use App\Models\AuditLogModel;
 use App\Models\ComponentTypeModel;
 use App\Models\SubjectComponentTemplateModel;
 use App\Models\SubjectModel;
@@ -73,7 +74,7 @@ class SubjectController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
-        $this->subjectModel->insert([
+        $newValues = [
             'subject_code'      => $this->request->getPost('subject_code'),
             'subject_name'      => $this->request->getPost('subject_name'),
             'units'             => $this->request->getPost('units'),
@@ -84,7 +85,21 @@ class SubjectController extends BaseController
             'meetings_per_week' => $this->request->getPost('meetings_per_week') ?: null,
             'description'       => $this->request->getPost('description'),
             'department_id'     => $this->request->getPost('sub_department_id') ?: null,
-        ]);
+        ];
+
+        $this->subjectModel->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'subject.created',
+            'subject',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/subjects')
@@ -134,7 +149,7 @@ class SubjectController extends BaseController
             return redirect()->to('/admin/subjects/edit/' . $id)->with('errors', $this->validator->getErrors());
         }
 
-        (new SubjectComponentTemplateModel())->insert([
+        $newValues = [
             'subject_id'          => (int) $id,
             'component_type_id'   => (int) $this->request->getPost('component_type_id'),
             'name'                => $this->request->getPost('name') ?: null,
@@ -143,7 +158,21 @@ class SubjectController extends BaseController
             'default_capacity'    => $this->request->getPost('default_capacity') ?: null,
             'preferred_room_type' => $this->request->getPost('preferred_room_type') ?: null,
             'assignment_rule'     => $this->request->getPost('assignment_rule'),
-        ]);
+        ];
+
+        (new SubjectComponentTemplateModel())->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'subject_component_template.added',
+            'subject_component_template',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()->to('/admin/subjects/edit/' . $id)->with('message', 'Component template added. It will apply to offerings created from now on.');
     }
@@ -151,6 +180,19 @@ class SubjectController extends BaseController
     public function deactivateComponentTemplate($id, $templateId)
     {
         $result = (new SubjectComponentTemplateModel())->deactivate((int) $templateId);
+
+        if ($result['ok']) {
+            (new AuditLogModel())->record(
+                'subject_component_template.deactivated',
+                'subject_component_template',
+                (int) $templateId,
+                null,
+                null,
+                null,
+                (int) auth()->id(),
+                'admin'
+            );
+        }
 
         return redirect()
             ->to('/admin/subjects/edit/' . $id)
@@ -184,7 +226,7 @@ class SubjectController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        $this->subjectModel->update($id, [
+        $newValues = [
             'subject_code'      => $this->request->getPost('subject_code'),
             'subject_name'      => $this->request->getPost('subject_name'),
             'units'             => $this->request->getPost('units'),
@@ -195,7 +237,20 @@ class SubjectController extends BaseController
             'meetings_per_week' => $this->request->getPost('meetings_per_week') ?: null,
             'description'       => $this->request->getPost('description'),
             'department_id'     => $this->request->getPost('sub_department_id') ?: null,
-        ]);
+        ];
+
+        $this->subjectModel->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'subject.updated',
+            'subject',
+            $id,
+            $subject,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/subjects')
@@ -217,9 +272,22 @@ class SubjectController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        $newOwnerId = $this->request->getPost('sub_department_id') ?: null;
+
         $this->subjectModel->update($id, [
-            'department_id' => $this->request->getPost('sub_department_id') ?: null,
+            'department_id' => $newOwnerId,
         ]);
+
+        (new AuditLogModel())->record(
+            'subject.owner_changed',
+            'subject',
+            $id,
+            ['department_id' => $subject['department_id']],
+            ['department_id' => $newOwnerId],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         if ($this->request->isAJAX()) {
             return $this->response->setJSON(['ok' => true]);
@@ -267,6 +335,17 @@ class SubjectController extends BaseController
 
             $this->subjectModel->delete($subject['subject_id']);
             $deleted[] = $subject;
+
+            (new AuditLogModel())->record(
+                'subject.deleted',
+                'subject',
+                $subject['subject_id'],
+                $subject,
+                null,
+                null,
+                (int) auth()->id(),
+                'admin'
+            );
         }
 
         if ($this->request->isAJAX()) {
@@ -291,11 +370,23 @@ class SubjectController extends BaseController
             return redirect()->to('/admin/subjects/edit/' . $id)->with('errors', ['Choose a subject to add as a prerequisite.']);
         }
 
-        $result = (new SubjectPrerequisiteModel())->addPrerequisite((int) $id, (int) $this->request->getPost('prerequisite_subject_id'));
+        $prereqId = (int) $this->request->getPost('prerequisite_subject_id');
+        $result   = (new SubjectPrerequisiteModel())->addPrerequisite((int) $id, $prereqId);
 
         if (! $result['ok']) {
             return redirect()->to('/admin/subjects/edit/' . $id)->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'subject_prerequisite.added',
+            'subject',
+            $id,
+            null,
+            ['prerequisite_subject_id' => $prereqId],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()->to('/admin/subjects/edit/' . $id)->with('message', 'Prerequisite added.');
     }
@@ -303,6 +394,19 @@ class SubjectController extends BaseController
     public function removePrerequisite($id, $prerequisiteId)
     {
         $removed = (new SubjectPrerequisiteModel())->removePrerequisite((int) $id, (int) $prerequisiteId);
+
+        if ($removed) {
+            (new AuditLogModel())->record(
+                'subject_prerequisite.removed',
+                'subject',
+                $id,
+                ['prerequisite_subject_id' => (int) $prerequisiteId],
+                null,
+                null,
+                (int) auth()->id(),
+                'admin'
+            );
+        }
 
         return redirect()
             ->to('/admin/subjects/edit/' . $id)
@@ -315,11 +419,23 @@ class SubjectController extends BaseController
             return redirect()->to('/admin/subjects/edit/' . $id)->with('errors', ['Choose a subject to add as a corequisite.']);
         }
 
-        $result = (new SubjectCorequisiteModel())->addCorequisite((int) $id, (int) $this->request->getPost('corequisite_subject_id'));
+        $coreqId = (int) $this->request->getPost('corequisite_subject_id');
+        $result  = (new SubjectCorequisiteModel())->addCorequisite((int) $id, $coreqId);
 
         if (! $result['ok']) {
             return redirect()->to('/admin/subjects/edit/' . $id)->with('errors', [$result['error']]);
         }
+
+        (new AuditLogModel())->record(
+            'subject_corequisite.added',
+            'subject',
+            $id,
+            null,
+            ['corequisite_subject_id' => $coreqId],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()->to('/admin/subjects/edit/' . $id)->with('message', 'Corequisite added.');
     }
@@ -327,6 +443,19 @@ class SubjectController extends BaseController
     public function removeCorequisite($id, $corequisiteId)
     {
         $removed = (new SubjectCorequisiteModel())->removeCorequisite((int) $id, (int) $corequisiteId);
+
+        if ($removed) {
+            (new AuditLogModel())->record(
+                'subject_corequisite.removed',
+                'subject',
+                $id,
+                ['corequisite_subject_id' => (int) $corequisiteId],
+                null,
+                null,
+                (int) auth()->id(),
+                'admin'
+            );
+        }
 
         return redirect()
             ->to('/admin/subjects/edit/' . $id)
@@ -345,6 +474,17 @@ class SubjectController extends BaseController
         $this->subjectModel->update($id, [
             'is_active' => $newStatus
         ]);
+
+        (new AuditLogModel())->record(
+            'subject.status_changed',
+            'subject',
+            $id,
+            ['is_active' => (int) $subject['is_active']],
+            ['is_active' => $newStatus],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         if ($this->request->isAJAX()) {
             return $this->response->setJSON(['ok' => true, 'is_active' => (bool) $newStatus]);

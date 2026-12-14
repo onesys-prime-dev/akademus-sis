@@ -6,6 +6,7 @@ use App\Controllers\BaseController;
 use App\Libraries\FinancePortal;
 use App\Libraries\RegistrarPortal;
 use App\Models\AcademicYearModel;
+use App\Models\AuditLogModel;
 use App\Models\FeeTypeModel;
 use App\Models\ProgramFeeRateModel;
 use App\Models\ProgramModel;
@@ -146,8 +147,32 @@ class TuitionController extends BaseController
 
         if ($existing !== null) {
             $rates->update((int) $existing['rate_id'], $rateData);
+            $rateId = (int) $existing['rate_id'];
+
+            (new AuditLogModel())->record(
+                'tuition_rate.updated',
+                'tuition_rate',
+                $rateId,
+                ['per_unit_rate' => $existing['per_unit_rate'], 'installment_count' => $existing['installment_count']],
+                $rateData,
+                null,
+                (int) auth()->id(),
+                $this->portal()
+            );
         } else {
             $rates->insert($rateData);
+            $rateId = db_connect()->insertID();
+
+            (new AuditLogModel())->record(
+                'tuition_rate.created',
+                'tuition_rate',
+                $rateId,
+                null,
+                $rateData,
+                null,
+                (int) auth()->id(),
+                $this->portal()
+            );
         }
 
         $feeAmounts = (array) ($this->request->getPost('fee') ?? []);
@@ -165,6 +190,17 @@ class TuitionController extends BaseController
             if ($amount === null) {
                 if ($existingFee !== null) {
                     $feeRates->delete((int) $existingFee['program_fee_rate_id']);
+
+                    (new AuditLogModel())->record(
+                        'program_fee_rate.deleted',
+                        'program_fee_rate',
+                        (int) $existingFee['program_fee_rate_id'],
+                        $existingFee,
+                        null,
+                        null,
+                        (int) auth()->id(),
+                        $this->portal()
+                    );
                 }
 
                 continue;
@@ -179,8 +215,30 @@ class TuitionController extends BaseController
 
             if ($existingFee !== null) {
                 $feeRates->update((int) $existingFee['program_fee_rate_id'], $data);
+
+                (new AuditLogModel())->record(
+                    'program_fee_rate.updated',
+                    'program_fee_rate',
+                    (int) $existingFee['program_fee_rate_id'],
+                    ['amount' => $existingFee['amount']],
+                    $data,
+                    null,
+                    (int) auth()->id(),
+                    $this->portal()
+                );
             } else {
                 $feeRates->insert($data);
+
+                (new AuditLogModel())->record(
+                    'program_fee_rate.created',
+                    'program_fee_rate',
+                    db_connect()->insertID(),
+                    null,
+                    $data,
+                    null,
+                    (int) auth()->id(),
+                    $this->portal()
+                );
             }
         }
 

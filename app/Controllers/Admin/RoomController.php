@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\AuditLogModel;
 use App\Models\FloorModel;
 use App\Models\RoomModel;
 
@@ -77,13 +78,27 @@ class RoomController extends BaseController
         $floor = $this->request->getPost('floor');
         $this->ensureFloorExists($floor);
 
-        $this->roomModel->insert([
+        $newValues = [
             'name'          => $this->request->getPost('name'),
             'capacity'      => (int) $this->request->getPost('capacity'),
             'type'          => $this->request->getPost('type'),
             'is_laboratory' => $this->request->getPost('is_laboratory') ? 1 : 0,
             'floor'         => $floor,
-        ]);
+        ];
+
+        $this->roomModel->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'room.created',
+            'room',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/rooms?floor=' . urlencode($floor))
@@ -117,6 +132,18 @@ class RoomController extends BaseController
         }
 
         $this->floorModel->insert(['name' => $name]);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'floor.created',
+            'floor',
+            $insertId,
+            null,
+            ['name' => $name],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/rooms?floor=' . urlencode($name))
@@ -147,6 +174,17 @@ class RoomController extends BaseController
         }
 
         $this->floorModel->delete($floor['floor_id']);
+
+        (new AuditLogModel())->record(
+            'floor.deleted',
+            'floor',
+            $floor['floor_id'],
+            ['name' => $name],
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()->to('/admin/rooms')->with('message', "Floor \"{$name}\" deleted.");
     }
@@ -183,13 +221,26 @@ class RoomController extends BaseController
         $floor = $this->request->getPost('floor');
         $this->ensureFloorExists($floor);
 
-        $this->roomModel->update($id, [
+        $newValues = [
             'name'          => $this->request->getPost('name'),
             'capacity'      => (int) $this->request->getPost('capacity'),
             'type'          => $this->request->getPost('type'),
             'is_laboratory' => $this->request->getPost('is_laboratory') ? 1 : 0,
             'floor'         => $floor,
-        ]);
+        ];
+
+        $this->roomModel->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'room.updated',
+            'room',
+            $id,
+            $room,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/rooms?floor=' . urlencode($floor))
@@ -220,6 +271,17 @@ class RoomController extends BaseController
 
         $this->roomModel->delete($id);
 
+        (new AuditLogModel())->record(
+            'room.deleted',
+            'room',
+            $id,
+            $room,
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
         return redirect()
             ->to('/admin/rooms?floor=' . urlencode($room['floor']))
             ->with('message', "{$room['name']} deleted.");
@@ -233,7 +295,19 @@ class RoomController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        $this->roomModel->update($id, ['is_active' => $room['is_active'] ? 0 : 1]);
+        $newStatus = $room['is_active'] ? 0 : 1;
+        $this->roomModel->update($id, ['is_active' => $newStatus]);
+
+        (new AuditLogModel())->record(
+            'room.status_changed',
+            'room',
+            $id,
+            ['is_active' => (int) $room['is_active']],
+            ['is_active' => $newStatus],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->back()

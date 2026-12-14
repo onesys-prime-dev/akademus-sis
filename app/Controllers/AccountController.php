@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Models\AuditLogModel;
+
 /**
  * Clears users.must_change_password after a forced first-login password
  * change (temp password emailed by StudentWelcomeMailer). Deliberately
@@ -42,6 +44,17 @@ class AccountController extends BaseController
         auth()->getProvider()->save($user);
 
         db_connect()->table('users')->where('id', $user->id)->update(['must_change_password' => 0]);
+
+        (new AuditLogModel())->record(
+            'user.password_changed',
+            'user',
+            $user->id,
+            null,
+            null,
+            'Forced first-login password change',
+            (int) $user->id,
+            implode(',', $user->getGroups() ?? [])
+        );
 
         return $this->response->setJSON(['success' => true]);
     }

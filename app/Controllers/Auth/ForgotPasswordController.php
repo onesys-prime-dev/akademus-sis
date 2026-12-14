@@ -4,6 +4,7 @@ namespace App\Controllers\Auth;
 
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\ResponseInterface;
+use App\Models\AuditLogModel;
 use App\Models\PasswordResetTokenModel;
 
 class ForgotPasswordController extends BaseController
@@ -150,6 +151,17 @@ class ForgotPasswordController extends BaseController
         db_connect()->table(setting('Auth.tables')['remember_tokens'])
             ->where('user_id', $resetToken['user_id'])
             ->delete();
+
+        (new AuditLogModel())->record(
+            'user.password_reset_self',
+            'user',
+            $user->id,
+            null,
+            null,
+            'Self-service reset via emailed link',
+            (int) $user->id,
+            implode(',', $user->getGroups() ?? [])
+        );
 
         return redirect()->to('/login')
             ->with('message', 'Password successfully reset.');

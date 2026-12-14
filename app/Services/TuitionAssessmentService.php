@@ -844,6 +844,17 @@ class TuitionAssessmentService
             return ['ok' => false, 'error' => $receipt['error'] ?? 'Could not record this payment. Please try again.'];
         }
 
+        (new AuditLogModel())->record(
+            'tuition.payment_recorded',
+            'tuition_assessment',
+            (int) $assessment['assessment_id'],
+            null,
+            ['amount' => $amount, 'method' => $method, 'reference_no' => $referenceNo, 'or_number' => $receipt['or_number']],
+            null,
+            $recordedBy,
+            'finance'
+        );
+
         return ['ok' => true, 'assessment' => $assessments->find((int) $assessment['assessment_id']), 'or_number' => $receipt['or_number']];
     }
 
@@ -960,6 +971,17 @@ class TuitionAssessmentService
             'reviewed_at'  => date('Y-m-d H:i:s'),
         ]);
 
+        (new AuditLogModel())->record(
+            'payment_proof.approved',
+            'payment_proof',
+            $proofId,
+            ['status' => 'pending'],
+            ['status' => 'approved'],
+            null,
+            $reviewedBy,
+            'finance'
+        );
+
         $this->notifyStudent((int) $assessment['student_id'], 'Your uploaded proof of payment was approved and applied to your account.');
 
         return $result;
@@ -980,6 +1002,17 @@ class TuitionAssessmentService
             'reviewed_by'     => $reviewedBy,
             'reviewed_at'     => date('Y-m-d H:i:s'),
         ]);
+
+        (new AuditLogModel())->record(
+            'payment_proof.rejected',
+            'payment_proof',
+            $proofId,
+            ['status' => 'pending'],
+            ['status' => 'rejected'],
+            $remarks,
+            $reviewedBy,
+            'finance'
+        );
 
         $assessment = (new TuitionAssessmentModel())->find((int) $proof['assessment_id']);
 

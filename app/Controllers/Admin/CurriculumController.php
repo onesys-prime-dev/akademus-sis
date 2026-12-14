@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use CodeIgniter\HTTP\ResponseInterface;
+use App\Models\AuditLogModel;
 use App\Models\CurriculumModel;
 use App\Models\ProgramModel;
 
@@ -59,7 +60,7 @@ class CurriculumController extends BaseController
                 ->with('errors', $this->validator->getErrors());
         }
 
-        $this->curriculumModel->insert([
+        $newValues = [
             'program_id'      => $this->request->getPost('program_id'),
             'curriculum_code' => $this->request->getPost('curriculum_code'),
             'curriculum_name' => $this->request->getPost('curriculum_name'),
@@ -68,7 +69,21 @@ class CurriculumController extends BaseController
             'version_number'  => 1,
             'status'          => 'published',
             'is_current'      => 1,
-        ]);
+        ];
+
+        $this->curriculumModel->insert($newValues);
+        $insertId = db_connect()->insertID();
+
+        (new AuditLogModel())->record(
+            'curriculum.created',
+            'curriculum',
+            $insertId,
+            null,
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/curriculum')
@@ -128,13 +143,26 @@ class CurriculumController extends BaseController
                 ]);
         }
 
-        $this->curriculumModel->update($id, [
+        $newValues = [
             'program_id'      => $this->request->getPost('program_id'),
             'curriculum_code' => $this->request->getPost('curriculum_code'),
             'curriculum_name' => $this->request->getPost('curriculum_name'),
             'academic_year'   => $this->request->getPost('academic_year'),
             'description'     => $this->request->getPost('description'),
-        ]);
+        ];
+
+        $this->curriculumModel->update($id, $newValues);
+
+        (new AuditLogModel())->record(
+            'curriculum.updated',
+            'curriculum',
+            $id,
+            ['program_id' => $curriculum['program_id'], 'curriculum_code' => $curriculum['curriculum_code'], 'curriculum_name' => $curriculum['curriculum_name'], 'academic_year' => $curriculum['academic_year']],
+            $newValues,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/curriculum')
@@ -154,6 +182,17 @@ class CurriculumController extends BaseController
         $this->curriculumModel->update($id, [
             'is_active' => $newStatus
         ]);
+
+        (new AuditLogModel())->record(
+            'curriculum.status_changed',
+            'curriculum',
+            $id,
+            ['is_active' => (int) $curriculum['is_active']],
+            ['is_active' => $newStatus],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/curriculum')
@@ -191,6 +230,17 @@ class CurriculumController extends BaseController
         }
 
         $this->curriculumModel->delete($id);
+
+        (new AuditLogModel())->record(
+            'curriculum.deleted',
+            'curriculum',
+            $id,
+            $curriculum,
+            null,
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
 
         return redirect()
             ->to('/admin/curriculum')

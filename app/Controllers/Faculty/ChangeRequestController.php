@@ -3,6 +3,7 @@
 namespace App\Controllers\Faculty;
 
 use App\Controllers\BaseController;
+use App\Models\AuditLogModel;
 use App\Models\CollegeModel;
 use App\Models\FacultyAssignmentModel;
 use App\Models\FacultyChangeRequestModel;
@@ -49,6 +50,18 @@ class ChangeRequestController extends BaseController
             'proposed_alternative'  => $proposed !== '' ? $proposed : null,
             'status'                => 'pending',
         ]);
+        $requestId = $requests->getInsertID();
+
+        (new AuditLogModel())->record(
+            'change_requests.submitted',
+            'faculty_change_request',
+            $requestId,
+            null,
+            ['assignment_id' => $assignmentId, 'reason' => $reason, 'proposed_alternative' => $proposed !== '' ? $proposed : null],
+            null,
+            $userId,
+            'faculty'
+        );
 
         $this->notifyChairpersons($userId, $assignment['subject_code']);
 
@@ -112,6 +125,17 @@ class ChangeRequestController extends BaseController
         }
 
         $requests->update($requestId, ['status' => 'cancelled']);
+
+        (new AuditLogModel())->record(
+            'change_requests.cancelled',
+            'faculty_change_request',
+            $requestId,
+            ['status' => $request['status']],
+            ['status' => 'cancelled'],
+            null,
+            $userId,
+            'faculty'
+        );
 
         return $this->response->setJSON(['ok' => true]);
     }
