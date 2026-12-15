@@ -53,8 +53,11 @@ class Cookie extends BaseConfig
      * --------------------------------------------------------------------------
      *
      * Cookie will only be set if a secure HTTPS connection exists.
+     *
+     * Defaults to on in production so session/auth cookies can't be sent over
+     * plaintext HTTP just because `.env` forgot to set this explicitly.
      */
-    public bool $secure = false;
+    public bool $secure = ENVIRONMENT === 'production';
 
     /**
      * --------------------------------------------------------------------------
