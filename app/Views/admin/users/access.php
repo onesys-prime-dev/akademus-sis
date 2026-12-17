@@ -11,6 +11,11 @@
 .access-heading__meta { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .access-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 12px; font-weight: 600; }
 .access-chip .material-symbols-outlined { font-size: 15px; }
+.access-group-switch { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.access-group-switch__label { color: var(--color-text-secondary); font-size: 12px; font-weight: 600; }
+.access-switch-link { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-text-secondary); font-size: 12px; font-weight: 600; text-decoration: none; }
+.access-switch-link:hover { background: var(--color-surface-secondary); }
+.access-switch-link.is-active { border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border)); background: var(--color-primary-soft); color: var(--color-primary); }
 .access-panel { padding: 0; overflow: hidden; border-radius: 14px; box-shadow: var(--shadow-xs); }
 .access-editor { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: stretch; }
 .access-editor__rail { padding: 20px; background: var(--color-surface-secondary); border-right: 1px solid var(--color-border); }
@@ -81,6 +86,16 @@
                     <span class="access-chip"><span class="material-symbols-outlined" aria-hidden="true">person</span><?= esc($target->username) ?></span>
                     <span class="access-chip"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span><?= esc($roleTitle ?? 'Admin') ?></span>
                 </div>
+                <?php if (count($groupOptions ?? []) > 1): ?>
+                    <div class="access-group-switch" role="group" aria-label="Manage permissions as">
+                        <span class="access-group-switch__label">Manage as:</span>
+                        <?php foreach ($groupOptions as $slug => $title): ?>
+                            <a href="<?= site_url('admin/users/' . (int) $target->id . '/access?as=' . rawurlencode($slug)) ?>"
+                               class="access-switch-link<?= $slug === ($selectedGroup ?? '') ? ' is-active' : '' ?>"
+                               <?= $slug === ($selectedGroup ?? '') ? 'aria-current="page"' : '' ?>><?= esc($title) ?></a>
+                        <?php endforeach ?>
+                    </div>
+                <?php endif ?>
             </div>
         </div>
         <a href="<?= site_url('admin/users') ?>" class="ac-btn ac-btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Back to User Accounts</a>
@@ -92,6 +107,7 @@
             <p class="access-editor__rail-copy">Use a ready-made access profile as a starting point.</p>
             <form method="post" action="<?= site_url('admin/users/' . (int) $target->id . '/access/apply-preset') ?>">
                 <?= csrf_field() ?>
+                <input type="hidden" name="as" value="<?= esc($selectedGroup ?? '', 'attr') ?>">
                 <div class="ac-field">
                     <label for="acAccessPreset">Permission preset</label>
                     <select name="preset" id="acAccessPreset" class="ac-input">
@@ -127,6 +143,7 @@
             <div class="access-editor__permissions">
                 <form method="post" action="<?= site_url('admin/users/' . (int) $target->id . '/access/update') ?>" id="accessPermissionsForm">
                     <?= csrf_field() ?>
+                    <input type="hidden" name="as" value="<?= esc($selectedGroup ?? '', 'attr') ?>">
                     <div class="access-permission-grid">
                         <?php foreach ($permissions as $p): ?>
                             <label class="access-permission" data-permission-card data-permission-key="<?= esc(strtolower($p['key']), 'attr') ?>" data-permission-description="<?= esc(strtolower($p['label']), 'attr') ?>">

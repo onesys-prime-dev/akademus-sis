@@ -948,21 +948,19 @@ class UserController extends BaseController
     }
 
     /**
-     * Resolves the panel's target, enforcing its scope rules. The panel
-     * only means something for an account whose ONLY group is one of the
-     * manageable roles (admin + the five staff groups): a superadmin's
+     * Resolves the panel's target, enforcing its scope rules. Every group
+     * the target holds must be a manageable role (admin + the five staff
+     * groups), and it must hold at least one: an account also holding
+     * superadmin — or any unlisted group — is refused, since a superadmin's
      * access comes from the untouched group-matrix wildcards (the grid
-     * would show an all-unchecked lie), and any other group has no defined
+     * would show an all-unchecked lie) and other groups have no defined
      * meaning for these keys. Self-edit is blocked too — an account could
      * otherwise strip its own users.manage-admins / users.edit and lock
      * itself out of the panel with no way back short of a superadmin.
      *
-     * Which permission the actor needs depends on the target's group:
-     * admin accounts stay gated on users.manage-admins (unchanged); any
-     * other manageable staff account only needs users.edit — the same key
-     * that already gates editing that account's other fields. The panel's
-     * route filter is the OR of both because the target's group isn't
-     * knowable from the URL alone; this is the authoritative re-check.
+     * A target may hold more than one manageable group (e.g. dean +
+     * faculty); which slice the panel edits is chosen per request via the
+     * `as` input — see resolveAccessGroup().
      *
      * @return User|\CodeIgniter\HTTP\ResponseInterface
      */
@@ -980,17 +978,60 @@ class UserController extends BaseController
 
         $groups = $user->getGroups() ?? [];
 
-        if (count($groups) !== 1 || ! in_array($groups[0], self::MANAGEABLE_GROUPS, true)) {
-            return $this->denyAccess();
-        }
+        $manageable = array_intersect(self::MANAGEABLE_GROUPS, $groups);
 
-        $required = $groups[0] === 'admin' ? 'users.manage-admins' : 'users.edit';
-
-        if (! auth()->user()->can($required)) {
+        if ($manageable === [] || array_diff($groups, self::MANAGEABLE_GROUPS) !== []) {
             return $this->denyAccess();
         }
 
         return $user;
+    }
+
+    /**
+     * Resolves which of the target's held manageable groups the request is
+     * operating as, and enforces the per-group gate. The order is the
+     * stable MANAGEABLE_GROUPS order (not DB insertion order).
+     *
+     * `$requested` comes from the `as` input: for the GET panel view it may
+     * be omitted (default: the first held manageable group); for the POST
+     * actions it is required — the form always carries the currently
+     * viewed group in a hidden field, so a POST can never be inferred onto
+     * a different slice than the visible form represented. An `as` naming
+     * a group the target doesn't actually hold — or a missing one where
+     * required — is refused with 403; that is the authoritative check
+     * against escalation via a forged `as` value.
+     *
+     * Which permission the actor needs depends on the selected group:
+     * managing the admin slice stays gated on users.manage-admins; any
+     * staff slice only needs users.edit (the same key that already gates
+     * editing that account's other fields). The panel's route filter is
+     * the OR of both because the group isn't knowable from the URL alone.
+     *
+     * @return string|\CodeIgniter\HTTP\ResponseInterface
+     */
+    private function resolveAccessGroup(User $user, ?string $requested, bool $required = false)
+    {
+        $held = array_values(array_intersect(self::MANAGEABLE_GROUPS, $user->getGroups() ?? []));
+
+        if ($requested === null || $requested === '') {
+            if ($required) {
+                return $this->denyAccess();
+            }
+
+            $group = $held[0];
+        } elseif (! in_array($requested, $held, true)) {
+            return $this->denyAccess();
+        } else {
+            $group = $requested;
+        }
+
+        $requiredPermission = $group === 'admin' ? 'users.manage-admins' : 'users.edit';
+
+        if (! auth()->user()->can($requiredPermission)) {
+            return $this->denyAccess();
+        }
+
+        return $group;
     }
 
     /**
@@ -1018,9 +1059,12 @@ class UserController extends BaseController
     /**
      * Access panel for an account in any manageable group: preset picker
      * plus a checkbox per permission key, checked from the account's
-     * current per-user permissions. Admin targets offer only permissions
-     * the acting account itself holds (see grantablePermissionsFor());
-     * staff-role targets offer the full role catalog.
+     * current per-user permissions. The `as` query param selects which of
+     * a multi-group target's held groups this view operates as (default:
+     * the first held manageable group); an `as` the target doesn't hold is
+     * refused. Admin slices offer only permissions the acting account
+     * itself holds (see grantablePermissionsFor()); staff slices offer the
+     * full role catalog.
      */
     public function access($id)
     {
@@ -1030,7 +1074,18 @@ class UserController extends BaseController
             return $user;
         }
 
-        $group     = ($user->getGroups() ?? [])[0];
+        $rawAs = $this->request->getGet('as');
+
+        if ($rawAs !== null && ! is_string($rawAs)) {
+            return $this->denyAccess();
+        }
+
+        $group = $this->resolveAccessGroup($user, $rawAs === null ? null : trim($rawAs));
+
+        if (! is_string($group)) {
+            return $group;
+        }
+
         $current   = $user->getPermissions() ?? [];
         $grantable = $this->grantablePermissionsFor($group);
         $labels    = config('AuthGroups')->permissions;
@@ -1055,27 +1110,38 @@ class UserController extends BaseController
             ];
         }
 
+        // Held manageable groups in stable order — the view renders a
+        // "Manage as" switcher only when there is more than one.
+        $groupOptions = [];
+
+        foreach (array_values(array_intersect(self::MANAGEABLE_GROUPS, $user->getGroups() ?? [])) as $heldGroup) {
+            $groupOptions[$heldGroup] = config('AuthGroups')->groups[$heldGroup]['title'] ?? ucfirst($heldGroup);
+        }
+
         return view('admin/users/access', [
-            'pageTitle'   => $roleTitle . ' Access — ' . $user->username,
-            'activeAdmin' => 'users',
-            'target'      => $user,
-            'roleTitle'   => $roleTitle,
-            // Admin targets are capped to the actor's own permissions;
-            // staff-role targets are not.
-            'capped'      => $group === 'admin',
-            'presets'     => $presets,
-            'permissions' => $permissions,
+            'pageTitle'     => $roleTitle . ' Access — ' . $user->username,
+            'activeAdmin'   => 'users',
+            'target'        => $user,
+            'roleTitle'     => $roleTitle,
+            'selectedGroup' => $group,
+            'groupOptions'  => $groupOptions,
+            // Admin slices are capped to the actor's own permissions;
+            // staff-role slices are not.
+            'capped'        => $group === 'admin',
+            'presets'       => $presets,
+            'permissions'   => $permissions,
             // Held permissions the acting account cannot grant/toggle itself
-            // (e.g. granted by a superadmin) — shown read-only, never
-            // silently stripped by a save.
-            'unmanageable' => array_values(array_diff($current, $grantable)),
-            'labels'       => $labels,
+            // (e.g. granted by a superadmin, or belonging to another held
+            // group) — shown read-only, never silently stripped by a save.
+            'unmanageable'  => array_values(array_diff($current, $grantable)),
+            'labels'        => $labels,
         ]);
     }
 
     /**
      * Replaces the target account's per-user permissions with the chosen
-     * preset (capped per the target group's rule).
+     * preset (capped per the selected `as` group's rule). `as` is required
+     * and must name one of the target's held groups.
      */
     public function applyPreset($id)
     {
@@ -1085,7 +1151,13 @@ class UserController extends BaseController
             return $user;
         }
 
-        $group   = ($user->getGroups() ?? [])[0];
+        $rawAs = $this->request->getPost('as');
+        $group = $this->resolveAccessGroup($user, is_string($rawAs) ? trim($rawAs) : '', true);
+
+        if (! is_string($group)) {
+            return $group;
+        }
+
         $raw     = $this->request->getPost('preset');
         $slug    = is_string($raw) ? trim($raw) : '';
         $presets = config('AuthGroups')->presets[$group] ?? [];
@@ -1093,21 +1165,22 @@ class UserController extends BaseController
 
         if ($preset === null) {
             return redirect()
-                ->to('/admin/users/' . (int) $id . '/access')
+                ->to('/admin/users/' . (int) $id . '/access?as=' . rawurlencode($group))
                 ->with('errors', ['Pick a valid access preset to apply.']);
         }
 
         $this->syncRolePreset($user, $group, ['slug' => $slug, 'preset' => $preset], $user->getPermissions() ?? []);
 
         return redirect()
-            ->to('/admin/users/' . (int) $id . '/access')
+            ->to('/admin/users/' . (int) $id . '/access?as=' . rawurlencode($group))
             ->with('message', "{$user->username} now has the \"{$preset['label']}\" access preset.");
     }
 
     /**
      * Applies the submitted checkbox list as a diff against the account's
      * current per-user permissions — addPermission()/removePermission()
-     * only for what actually changed, never a blind full replace.
+     * only for what actually changed, never a blind full replace. `as` is
+     * required and must name one of the target's held groups.
      */
     public function updateAccess($id)
     {
@@ -1117,7 +1190,13 @@ class UserController extends BaseController
             return $user;
         }
 
-        $group     = ($user->getGroups() ?? [])[0];
+        $rawAs = $this->request->getPost('as');
+        $group = $this->resolveAccessGroup($user, is_string($rawAs) ? trim($rawAs) : '', true);
+
+        if (! is_string($group)) {
+            return $group;
+        }
+
         $grantable = $this->grantablePermissionsFor($group);
 
         $submitted = array_values(array_intersect(
@@ -1152,7 +1231,7 @@ class UserController extends BaseController
         );
 
         return redirect()
-            ->to('/admin/users/' . (int) $id . '/access')
+            ->to('/admin/users/' . (int) $id . '/access?as=' . rawurlencode($group))
             ->with('message', "{$user->username}'s access updated.");
     }
 }

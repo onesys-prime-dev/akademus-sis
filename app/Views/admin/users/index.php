@@ -155,7 +155,7 @@
                 <?php endif ?>
 
                 <?php if (in_array($u['group'], $manageableGroups, true) && (int) $u['id'] !== (int) auth()->id() && ($u['group'] === 'admin' ? $canManageAdmins : $canEditUsers)): ?>
-                    <a href="<?= site_url('admin/users/' . $u['id'] . '/access') ?>" class="ac-icon-btn"
+                    <a href="<?= site_url('admin/users/' . $u['id'] . '/access?as=' . rawurlencode($u['group'])) ?>" class="ac-icon-btn"
                        style="display:inline-flex; align-items:center; text-decoration:none;"
                        title="Access — role presets and per-permission overrides"
                        aria-label="Manage access for <?= esc($u['username']) ?>">

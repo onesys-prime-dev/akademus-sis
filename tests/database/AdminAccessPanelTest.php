@@ -115,10 +115,11 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         ])->assertStatus(403);
 
         // A staff target is accepted by the mutating actions (redirects
-        // back to the panel rather than 403).
+        // back to the panel rather than 403) when the hidden `as` names a
+        // held group.
         $this->actingAs($super);
         $this->withSession()->post('/admin/users/' . $registrar->id . '/access/update', [
-            'permissions' => ['students.view'], csrf_token() => csrf_hash(),
+            'as' => 'registrar', 'permissions' => ['students.view'], csrf_token() => csrf_hash(),
         ])->assertRedirect();
     }
 
@@ -131,7 +132,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
 
         $this->actingAs($super);
         $result = $this->withSession()->post('/admin/users/3201/access/apply-preset', [
-            'preset' => 'academic-structure-admin', csrf_token() => csrf_hash(),
+            'as' => 'admin', 'preset' => 'academic-structure-admin', csrf_token() => csrf_hash(),
         ]);
         $result->assertRedirect();
 
@@ -142,7 +143,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         $before = $this->fresh(3201)->getPermissions();
         $this->actingAs($super);
         $this->withSession()->post('/admin/users/3201/access/apply-preset', [
-            'preset' => 'no-such-preset', csrf_token() => csrf_hash(),
+            'as' => 'admin', 'preset' => 'no-such-preset', csrf_token() => csrf_hash(),
         ])->assertRedirect();
         $this->assertEqualsCanonicalizing($before, $this->fresh(3201)->getPermissions());
 
@@ -150,7 +151,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         $actor = $this->makeUser(3202, 'admin', 'admin.access', 'users.manage-admins', 'programs.manage', 'users.edit');
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/3201/access/apply-preset', [
-            'preset' => 'full-administrator', csrf_token() => csrf_hash(),
+            'as' => 'admin', 'preset' => 'full-administrator', csrf_token() => csrf_hash(),
         ])->assertRedirect();
 
         $this->assertEqualsCanonicalizing(
@@ -167,6 +168,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         // Full admin: removes unchecked, adds newly checked, keeps the rest.
         $this->actingAs($super);
         $this->withSession()->post('/admin/users/3301/access/update', [
+            'as' => 'admin',
             'permissions' => ['admin.access', 'curriculum.manage', 'programs.manage'],
             csrf_token() => csrf_hash(),
         ])->assertRedirect();
@@ -182,6 +184,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         $actor = $this->makeUser(3302, 'admin', 'admin.access', 'users.manage-admins', 'programs.manage');
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/3301/access/update', [
+            'as' => 'admin',
             'permissions' => ['admin.access', 'programs.manage', 'branding.manage'],
             csrf_token() => csrf_hash(),
         ])->assertRedirect();
@@ -373,7 +376,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         // Remove one permission via the checkbox grid.
         $this->actingAs($super);
         $this->withSession()->post('/admin/users/' . $targetId . '/access/update', [
-            'permissions' => $remaining, csrf_token() => csrf_hash(),
+            'as' => $group, 'permissions' => $remaining, csrf_token() => csrf_hash(),
         ])->assertRedirect();
 
         $fresh = $this->fresh($targetId);
@@ -383,7 +386,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         // Add it back.
         $this->actingAs($super);
         $this->withSession()->post('/admin/users/' . $targetId . '/access/update', [
-            'permissions' => $list, csrf_token() => csrf_hash(),
+            'as' => $group, 'permissions' => $list, csrf_token() => csrf_hash(),
         ])->assertRedirect();
 
         $this->assertTrue($this->fresh($targetId)->can($revoked), "{$group}: {$revoked} should be re-grantable");
@@ -428,21 +431,21 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         // Grant grades.manage — a permission the actor does NOT hold.
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/4301/access/update', [
-            'permissions' => ['grades.view', 'grades.manage'], csrf_token() => csrf_hash(),
+            'as' => 'faculty', 'permissions' => ['grades.view', 'grades.manage'], csrf_token() => csrf_hash(),
         ])->assertRedirect();
         $this->assertTrue($this->fresh(4301)->can('grades.manage'));
 
         // Applying the role's preset is uncapped too.
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/4301/access/apply-preset', [
-            'preset' => 'full-faculty', csrf_token() => csrf_hash(),
+            'as' => 'faculty', 'preset' => 'full-faculty', csrf_token() => csrf_hash(),
         ])->assertRedirect();
         $this->assertEqualsCanonicalizing($this->preset('full-faculty', 'faculty'), $this->fresh(4301)->getPermissions());
 
         // …and a permission can be revoked back off.
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/4301/access/update', [
-            'permissions' => ['grades.view'], csrf_token() => csrf_hash(),
+            'as' => 'faculty', 'permissions' => ['grades.view'], csrf_token() => csrf_hash(),
         ])->assertRedirect();
         $this->assertEqualsCanonicalizing(['grades.view'], $this->fresh(4301)->getPermissions());
 
@@ -465,7 +468,7 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         // (held by the actor) is granted.
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/4311/access/update', [
-            'permissions' => ['admin.access', 'programs.manage', 'branding.manage'], csrf_token() => csrf_hash(),
+            'as' => 'admin', 'permissions' => ['admin.access', 'programs.manage', 'branding.manage'], csrf_token() => csrf_hash(),
         ])->assertRedirect();
 
         $fresh = $this->fresh(4311);
@@ -476,12 +479,99 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         // permissions the actor itself holds.
         $this->actingAs($actor);
         $this->withSession()->post('/admin/users/4311/access/apply-preset', [
-            'preset' => 'full-administrator', csrf_token() => csrf_hash(),
+            'as' => 'admin', 'preset' => 'full-administrator', csrf_token() => csrf_hash(),
         ])->assertRedirect();
 
         $this->assertEqualsCanonicalizing(
             ['admin.access', 'users.edit', 'users.manage-admins', 'programs.manage'],
             $this->fresh(4311)->getPermissions()
         );
+    }
+
+    public function testDualGroupAccountIsManagedPerSelectedAsGroup(): void
+    {
+        $super = $this->makeUser(4400, 'superadmin');
+
+        // Mirror a real dual-role account (dean + faculty).
+        $this->makeUser(4401, 'dean', ...$this->preset('full-dean', 'dean'));
+        db_connect()->table('auth_groups_users')->insert(['user_id' => 4401, 'group' => 'faculty', 'created_at' => date('Y-m-d H:i:s')]);
+
+        // Both held slices render (plus the default slice); a forged `as`
+        // naming a group the target doesn't hold is refused.
+        $this->actingAs($super);
+        $this->get('/admin/users/4401/access')->assertStatus(200);
+        $this->actingAs($super);
+        $this->get('/admin/users/4401/access?as=dean')->assertStatus(200);
+        $this->actingAs($super);
+        $this->get('/admin/users/4401/access?as=faculty')->assertStatus(200);
+        $this->actingAs($super);
+        $this->get('/admin/users/4401/access?as=registrar')->assertStatus(403);
+
+        // Faculty slice edits only the faculty catalog…
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/4401/access/update', [
+            'as' => 'faculty', 'permissions' => ['grades.manage'], csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+
+        $fresh = $this->fresh(4401);
+        $this->assertFalse($fresh->can('grades.view')); // removed via faculty slice
+        $this->assertTrue($fresh->can('grades.manage'));
+        $this->assertTrue($fresh->can('college.manage')); // dean-only — untouched
+
+        // …and the dean slice edits only the dean catalog.
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/4401/access/update', [
+            'as' => 'dean', 'permissions' => ['grades.manage', 'grades.view'], csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+
+        $fresh = $this->fresh(4401);
+        $this->assertTrue($fresh->can('grades.view'));      // re-added via dean slice
+        $this->assertFalse($fresh->can('college.manage'));  // removed via dean slice
+        $this->assertTrue($fresh->can('grades.manage'));
+
+        // Forged `as` on POST is refused and changes nothing; a POST with
+        // no `as` at all is refused too — never inferred.
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/4401/access/update', [
+            'as' => 'registrar', 'permissions' => [], csrf_token() => csrf_hash(),
+        ])->assertStatus(403);
+
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/4401/access/update', [
+            'permissions' => [], csrf_token() => csrf_hash(),
+        ])->assertStatus(403);
+
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/4401/access/apply-preset', [
+            'as' => 'registrar', 'preset' => 'full-registrar', csrf_token() => csrf_hash(),
+        ])->assertStatus(403);
+
+        $this->assertTrue($this->fresh(4401)->can('grades.view')); // unchanged by refused posts
+
+        // Applying the faculty preset through the faculty slice works.
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/4401/access/apply-preset', [
+            'as' => 'faculty', 'preset' => 'full-faculty', csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+        $this->assertEqualsCanonicalizing($this->preset('full-faculty', 'faculty'), $this->fresh(4401)->getPermissions());
+
+        // On a dual admin+staff account the per-slice gate still applies: a
+        // users.edit-only actor can manage the staff slice but not the
+        // admin slice.
+        $this->makeUser(4403, 'admin', 'admin.access');
+        db_connect()->table('auth_groups_users')->insert(['user_id' => 4403, 'group' => 'faculty', 'created_at' => date('Y-m-d H:i:s')]);
+        $editor = $this->makeUser(4404, 'admin', 'admin.access', 'users.edit');
+
+        $this->actingAs($editor);
+        $this->get('/admin/users/4403/access?as=faculty')->assertStatus(200);
+        $this->actingAs($editor);
+        $this->get('/admin/users/4403/access?as=admin')->assertStatus(403);
+
+        // An account holding superadmin alongside a manageable group is
+        // still refused outright.
+        $this->makeUser(4402, 'admin', 'admin.access');
+        db_connect()->table('auth_groups_users')->insert(['user_id' => 4402, 'group' => 'superadmin', 'created_at' => date('Y-m-d H:i:s')]);
+        $this->actingAs($super);
+        $this->get('/admin/users/4402/access')->assertStatus(403);
     }
 }
