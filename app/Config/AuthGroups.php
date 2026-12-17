@@ -137,7 +137,60 @@ class AuthGroups extends ShieldAuthGroups
         'finance.cashier'      => 'Can record payments and review payment proofs',
         'finance.manage'       => 'Can manage financial holds, official receipts, and finance configuration',
         'finance.override'     => 'Can bypass a financial hold or unpaid-balance gate',
+        'programs.manage'          => 'Can create, edit, and transfer degree programs',
+        'subjects.manage'          => 'Can create, edit, and manage subject substitutions',
+        'curriculum.manage'        => 'Can create, edit, and manage curricula and their subjects',
+        'org-structure.manage'     => 'Can manage colleges, departments, department faculty, and affiliations',
+        'facilities.manage'        => 'Can manage rooms and floors',
+        'academic-years.manage'    => 'Can create academic years, set/sync the active year, and run rollovers',
+        'academic-settings.manage' => 'Can manage academic settings',
+        'branding.manage'          => 'Can manage site branding',
+        'grading-scales.manage'    => 'Can manage grading scales',
+        'system.audit'             => 'Can view audit logs and academic health oversight tools',
         // 'beta.access'        => 'Can access beta-level features',
+    ];
+
+    /**
+     * --------------------------------------------------------------------
+     * Presets
+     * --------------------------------------------------------------------
+     * Named bundles of permissions, keyed by group then preset slug. A
+     * preset is a convenient starting point for `syncPermissions()` — not
+     * a Shield group — so individual permissions can still be toggled on
+     * top of it afterward.
+     */
+    public array $presets = [
+        'admin' => [
+            'full-administrator' => [
+                'label'       => 'Full Administrator',
+                'permissions' => [
+                    'admin.access', 'programs.manage', 'subjects.manage',
+                    'curriculum.manage', 'org-structure.manage',
+                    'facilities.manage', 'academic-years.manage',
+                    'academic-settings.manage', 'branding.manage',
+                    'grading-scales.manage', 'system.audit',
+                    'users.create', 'users.edit', 'users.delete',
+                    'users.manage-admins', 'students.view', 'students.manage',
+                    'fees.view', 'fees.manage',
+                ],
+            ],
+            'academic-structure-admin' => [
+                'label'       => 'Academic Structure Admin',
+                'permissions' => [
+                    'admin.access', 'programs.manage', 'subjects.manage',
+                    'curriculum.manage', 'org-structure.manage',
+                    'facilities.manage', 'academic-years.manage',
+                    'grading-scales.manage',
+                ],
+            ],
+            'user-access-admin' => [
+                'label'       => 'User & Access Admin',
+                'permissions' => [
+                    'admin.access', 'users.create', 'users.edit',
+                    'users.delete', 'users.manage-admins',
+                ],
+            ],
+        ],
     ];
 
     /**
@@ -162,16 +215,26 @@ class AuthGroups extends ShieldAuthGroups
             'documents.*',
             'finance.*',
             'enlistment.manage',
+            'programs.*',
+            'subjects.*',
+            'curriculum.*',
+            'org-structure.*',
+            'facilities.*',
+            'academic-years.*',
+            'academic-settings.*',
+            'branding.*',
+            'grading-scales.*',
+            'system.*',
         ],
+        // Trimmed to a minimal baseline: Shield's can() is additive-only
+        // (group matrix OR user permission, never a user-level subtraction
+        // from the matrix), so every real admin capability must come from
+        // a per-user permission (applied via a preset's syncPermissions(),
+        // then adjusted with addPermission()/removePermission()) rather
+        // than this matrix — otherwise per-user restriction would be
+        // impossible for every admin-group account.
         'admin' => [
             'admin.access',
-            'users.create',
-            'users.edit',
-            'users.delete',
-            'students.view',
-            'students.manage',
-            'fees.view',
-            'fees.manage',
         ],
         // Institution-wide by design: a registrar looks up and corrects any
         // student's record (audited, reason required), but administers nothing else.

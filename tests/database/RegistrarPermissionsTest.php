@@ -37,6 +37,7 @@ final class RegistrarPermissionsTest extends CIUnitTestCase
     public function testAdminCanViewAndManageStudents(): void
     {
         $admin = $this->userIn('admin', 1002);
+        $admin->syncPermissions('students.view', 'students.manage');
 
         $this->assertTrue($admin->can('students.view'));
         $this->assertTrue($admin->can('students.manage'));
