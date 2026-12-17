@@ -20,13 +20,31 @@ Branch: 2026-12-17-akademus-promo-video
   DB — those are left alone and not used for login during capture, to keep the video free
   of any person's name. Cost if wrong: a shared list/roster screen might still incidentally
   show one of those names in a table row; final QA pass checks for and crops/avoids this.
+- Ruling: capture clips use each role's dashboard page only, not the deeper subpages the
+  plan originally named (student records list, enlistment wizard, grading screen, section
+  scheduler), because those are gated behind fine-grained permissions this quick
+  demo-fixture account set doesn't carry, and granting them per-role is out of scope here.
+  Dashboards are reliably reachable and still show real, substantive content. Cost if
+  wrong: slightly shallower feature coverage than planned; Remotion captions still
+  describe the real underlying capability (visible in the nav/cards), not a fabricated one.
+- Ruling: the faculty_grades clip's dashboard shows a real, benign "No Department
+  Assigned" dialog over a real class card, because the demo faculty account's department
+  link doesn't satisfy every check that page makes. Left as-is rather than provisioning
+  further; the Remotion scene crops to the class-card area rather than hiding/faking it.
+  Cost if wrong: the raw clip looks less polished than a fully-provisioned account would;
+  cropping in Task 7 should make this a non-issue in the final render.
+- Ruling: the registrar dashboard and finance cashier screens surface one named test
+  student ("Tedelyn Abella") in list widgets (Recent Enrollment Changes / Recent
+  Payments) that came from pre-existing dev fixtures, not from anything this task seeded.
+  Rather than re-seed those widgets, the Task 7 Remotion scenes for these two captures
+  crop/pan to avoid that name being on screen, checked again in the Task 9 QA pass.
 
 ## Tasks
 
 - [x] Task 1: Toolchain setup (ffmpeg local binary + Remotion devDependencies)
 - [x] Task 2: Seed fixture data / dev server (reused existing fixtures + PromoDemoSeeder)
-- [ ] Task 3: Storyboard and narration script
-- [ ] Task 4: Playwright capture script
+- [x] Task 3: Storyboard and narration script
+- [x] Task 4: Playwright capture script
 - [ ] Task 5: Narration audio (SAPI)
 - [ ] Task 6: Music/SFX synthesis
 - [ ] Task 7: Remotion project scaffold and scenes
