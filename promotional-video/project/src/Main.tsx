@@ -34,17 +34,14 @@ export const Main: React.FC = () => {
         />
       </Sequence>
 
-      {/* registrar: focus the top KPI-card row, well away from the
-          "Recent Enrollment Changes" list further down (see PROGRESS.md
-          ruling on the named test student it shows). */}
-      {/* registrar_enrollment: cropped to the top KPI-card row, away from
-          the "Recent Enrollment Changes" list further down (see
-          PROGRESS.md ruling on the named test student it shows). */}
+      {/* registrar_enrollment: cropped to the top KPI-card row; at 2.95x
+          (top-anchored) the "Recent Enrollment Changes" list, which names a
+          test student, starts just below the frame edge (see PROGRESS.md). */}
       <Sequence from={f(22)} durationInFrames={f(10)}>
         <ClipScene
           src={staticFile('clips/registrar_enrollment.webm')}
           startFrom={210}
-          scale={2.2}
+          scale={2.95}
           focusX={0.5}
           focusY={0.0}
           eyebrow="Registrar"
@@ -111,12 +108,17 @@ export const Main: React.FC = () => {
       </Sequence>
 
       <Sequence from={f(74)} durationInFrames={f(4)}>
+        {/* admin_overview: cropped to the action banner and stat cards, above
+            the "Recent Institutional Changes" list, which names real-looking
+            student accounts. */}
         <ScreenshotScene
-          src={staticFile('screenshots/notifications.png')}
-          focusX={0.5}
-          focusY={0.3}
-          eyebrow="Notifications"
-          caption="Every stakeholder stays informed, automatically."
+          src={staticFile('screenshots/admin_overview.png')}
+          focusX={0.378}
+          focusY={0.0}
+          zoomFrom={2.1}
+          zoomTo={2.2}
+          eyebrow="Admin Console"
+          caption="Institution-wide metrics and pending actions at a glance."
         />
       </Sequence>
 

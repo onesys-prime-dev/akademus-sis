@@ -42,21 +42,28 @@ Branch: 2026-12-17-akademus-promo-video
   `package.json` (the CodeIgniter app root), not the Remotion project folder, so the
   default would have served/looked for assets from the **live app's own `public/`
   web root** — confirmed by briefly finding promo screenshots copied there by mistake
-  during debugging and immediately deleting them. Fix: every render call passes an
-  explicit absolute `--public-dir` pointing at `promotional-video/project/public`
-  (a real copy of `assets/`, not a symlink/junction, which this Remotion version didn't
-  reliably serve). Cost if wrong: none now, but future renders must keep passing
-  `--public-dir` explicitly — a bare `npx remotion render` here would silently look in
-  the wrong place again.
-- Ruling: after visual QA, the registrar_enrollment crop still leaves a small sliver of
-  the named test student's surname ("...Abella · GEC 101") readable at the very bottom
-  edge of frame, and the faculty_grades crop still leaves "Taken · Henry De Guzman"
-  partly visible despite three rounds of tightening the crop. Given the time already
-  spent, this is accepted as a residual, minor imperfection rather than chased further —
-  both are small, non-foregrounded text fragments in an otherwise real, substantive
-  screen, not prominent identifying content. Cost if wrong: a careful viewer could make
-  out a first/last name fragment in two of the ten scenes; a further fix would mean
-  re-provisioning the demo data these widgets pull from, out of scope for this pass.
+  during debugging and immediately deleting them. Fix: every render passes an explicit
+  ABSOLUTE `--public-dir` pointing straight at `promotional-video/assets` (relative
+  paths resolve against the repo root and fail). `scripts/build.ps1` does this. Cost if
+  wrong: none now, but a bare `npx remotion render` here would silently look in the
+  wrong place again — always render through `build.ps1`.
+- Ruling: after visual QA the registrar_enrollment crop (scale 2.2) still showed a full
+  "… Abella · GEC 101" row from the Recent Enrollment Changes list plus an internal
+  data-fix note, and the faculty_grades crop showed "Henry De Guzman". Both crops were
+  tightened (registrar scale 2.95 top-anchored; faculty scale 3.4 at 0.04/0.92) until no
+  name is on screen, verified by frame extraction. Cost if wrong: KPI cards sit close
+  to the frame edge; the cards are less roomy than a looser crop.
+- Ruling: the planned "notifications" screenshot (/admin/notifications) actually
+  rendered the admin Dashboard for this account, so a "Notifications" caption would
+  have described a screen not shown. Recaptured as `admin_overview` (/admin/dashboard),
+  cropped to the banner + stat cards (away from the named "Recent Institutional
+  Changes" list) and recaptioned "Institution-wide metrics and pending actions at a
+  glance." Storyboard row 9 updated to match; narration line unchanged since it does
+  not claim a notification centre is shown. Cost if wrong: the video no longer shows the
+  notifications feature at all.
+- Ruling: the chairperson schedule grid shows one faculty name inside a calendar block
+  as small incidental text; accepted (not a student, not foregrounded). Cost if wrong:
+  one readable staff name in scene 7.
 
 ## Tasks
 
@@ -67,5 +74,7 @@ Branch: 2026-12-17-akademus-promo-video
 - [x] Task 5: Narration audio (SAPI)
 - [x] Task 6: Music/SFX synthesis
 - [x] Task 7: Remotion project scaffold and scenes
-- [ ] Task 8: Final audio mux and render
-- [ ] Task 9: QA review pass
+- [x] Task 8: Final audio mux and render
+- [x] Task 9: QA review pass
+
+Final review: self-review (no fresh reviewer dispatched); output verified by ffprobe + per-scene frame extraction.

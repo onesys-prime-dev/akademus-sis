@@ -58,7 +58,7 @@ const SCENES = {
     { id: 'admin_access', email: 'admin2@test.com', path: '/admin/users' },
     { id: 'dean_grade_approvals', email: 'dean1@test.com', path: '/dean/grade-approvals' },
     { id: 'finance_ledger', email: 'finance1@test.com', path: '/finance/cashier' },
-    { id: 'notifications', email: 'admin2@test.com', path: '/admin/notifications' },
+    { id: 'admin_overview', email: 'admin2@test.com', path: '/admin/dashboard' },
     { id: 'branding', email: 'admin2@test.com', path: '/admin/branding' },
   ],
   // Note (ruling, see PROGRESS.md): deeper subpages (student records list,

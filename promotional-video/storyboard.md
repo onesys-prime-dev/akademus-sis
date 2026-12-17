@@ -14,7 +14,7 @@ Remotion scene component in `promotional-video/project/src/scenes/`.
 | 6 | faculty_grades | 42.0 | 10.0 | Faculty dashboard → class list → grading screen | clip: faculty_grades |
 | 7 | chairperson_scheduling | 52.0 | 10.0 | Chairperson sections screen → offerings/scheduling screen | clip: chairperson_scheduling |
 | 8 | dean_finance | 62.0 | 12.0 | Dean grade-approvals screen → Finance cashier/student ledger | screenshot: dean_grade_approvals, screenshot: finance_ledger |
-| 9 | notifications_branding | 74.0 | 8.0 | Notification center → branding/customization settings | screenshot: notifications, screenshot: branding |
+| 9 | notifications_branding | 74.0 | 8.0 | Admin overview (metrics + pending actions) → branding/customization settings | screenshot: admin_overview, screenshot: branding |
 | 10 | closing | 82.0 | 8.0 | Logo lockup, tagline, call to action text | none (motion graphics only) |
 
 Total: 90.0s.
