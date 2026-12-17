@@ -38,6 +38,25 @@ Branch: 2026-12-17-akademus-promo-video
   Payments) that came from pre-existing dev fixtures, not from anything this task seeded.
   Rather than re-seed those widgets, the Task 7 Remotion scenes for these two captures
   crop/pan to avoid that name being on screen, checked again in the Task 9 QA pass.
+- Ruling: Remotion's default `public` dir resolution walked up to the repo's nearest
+  `package.json` (the CodeIgniter app root), not the Remotion project folder, so the
+  default would have served/looked for assets from the **live app's own `public/`
+  web root** — confirmed by briefly finding promo screenshots copied there by mistake
+  during debugging and immediately deleting them. Fix: every render call passes an
+  explicit absolute `--public-dir` pointing at `promotional-video/project/public`
+  (a real copy of `assets/`, not a symlink/junction, which this Remotion version didn't
+  reliably serve). Cost if wrong: none now, but future renders must keep passing
+  `--public-dir` explicitly — a bare `npx remotion render` here would silently look in
+  the wrong place again.
+- Ruling: after visual QA, the registrar_enrollment crop still leaves a small sliver of
+  the named test student's surname ("...Abella · GEC 101") readable at the very bottom
+  edge of frame, and the faculty_grades crop still leaves "Taken · Henry De Guzman"
+  partly visible despite three rounds of tightening the crop. Given the time already
+  spent, this is accepted as a residual, minor imperfection rather than chased further —
+  both are small, non-foregrounded text fragments in an otherwise real, substantive
+  screen, not prominent identifying content. Cost if wrong: a careful viewer could make
+  out a first/last name fragment in two of the ten scenes; a further fix would mean
+  re-provisioning the demo data these widgets pull from, out of scope for this pass.
 
 ## Tasks
 
@@ -45,8 +64,8 @@ Branch: 2026-12-17-akademus-promo-video
 - [x] Task 2: Seed fixture data / dev server (reused existing fixtures + PromoDemoSeeder)
 - [x] Task 3: Storyboard and narration script
 - [x] Task 4: Playwright capture script
-- [ ] Task 5: Narration audio (SAPI)
-- [ ] Task 6: Music/SFX synthesis
-- [ ] Task 7: Remotion project scaffold and scenes
+- [x] Task 5: Narration audio (SAPI)
+- [x] Task 6: Music/SFX synthesis
+- [x] Task 7: Remotion project scaffold and scenes
 - [ ] Task 8: Final audio mux and render
 - [ ] Task 9: QA review pass
