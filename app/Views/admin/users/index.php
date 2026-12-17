@@ -154,10 +154,10 @@
                     </form>
                 <?php endif ?>
 
-                <?php if ($u['group'] === 'admin' && (int) $u['id'] !== (int) auth()->id() && $canManageAdmins): ?>
+                <?php if (in_array($u['group'], $manageableGroups, true) && (int) $u['id'] !== (int) auth()->id() && ($u['group'] === 'admin' ? $canManageAdmins : $canEditUsers)): ?>
                     <a href="<?= site_url('admin/users/' . $u['id'] . '/access') ?>" class="ac-icon-btn"
                        style="display:inline-flex; align-items:center; text-decoration:none;"
-                       title="Access — admin presets and per-permission overrides"
+                       title="Access — role presets and per-permission overrides"
                        aria-label="Manage access for <?= esc($u['username']) ?>">
                         <span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
                     </a>
@@ -235,6 +235,7 @@
                             <option value="dean" <?= old('role') === 'dean' ? 'selected' : '' ?>>Dean</option>
                             <option value="chairperson" <?= old('role') === 'chairperson' ? 'selected' : '' ?>>Chairperson</option>
                             <option value="registrar" <?= old('role') === 'registrar' ? 'selected' : '' ?>>Registrar</option>
+                            <option value="finance" <?= old('role') === 'finance' ? 'selected' : '' ?>>Finance</option>
                             <option value="student" <?= old('role') === 'student' ? 'selected' : '' ?>>Student</option>
                             <?php if ($canManageAdmins): ?>
                                 <option value="admin" <?= old('role') === 'admin' ? 'selected' : '' ?>>Admin</option>
@@ -398,6 +399,7 @@
                             <option value="faculty">Faculty</option>
                             <option value="dean">Dean</option>
                             <option value="registrar">Registrar</option>
+                            <option value="finance">Finance</option>
                             <option value="student">Student</option>
                             <?php if ($canManageAdmins): ?>
                                 <option value="admin">Admin</option>
@@ -696,7 +698,7 @@
 
     function acToggleDeptField() {
         var role = document.getElementById('acRoleSelect').value;
-        document.getElementById('acDeptField').style.display = (role === 'admin' || role === 'registrar') ? 'none' : 'block';
+        document.getElementById('acDeptField').style.display = (role === 'admin' || role === 'registrar' || role === 'finance') ? 'none' : 'block';
         document.getElementById('acChairNotice').style.display = role === 'dean' ? 'flex' : 'none';
         document.getElementById('acChairDeptField').style.display = role === 'chairperson' ? 'block' : 'none';
         document.getElementById('acChairDeptNotice').style.display = role === 'chairperson' ? 'flex' : 'none';
@@ -825,7 +827,7 @@
 
     function acToggleEditDeptField(preselect) {
         var role = document.getElementById('acEditRoleSelect').value;
-        document.getElementById('acEditDeptField').style.display = (role === 'admin' || role === 'registrar') ? 'none' : 'block';
+        document.getElementById('acEditDeptField').style.display = (role === 'admin' || role === 'registrar' || role === 'finance') ? 'none' : 'block';
         document.getElementById('acEditSectionRow').style.display = role === 'student' ? 'grid' : 'none';
         document.getElementById('acEditSectionHint').style.display = role === 'student' ? 'block' : 'none';
         document.getElementById('acEditPersonalRow').style.display = role === 'student' ? 'block' : 'none';

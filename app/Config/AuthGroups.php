@@ -191,6 +191,49 @@ class AuthGroups extends ShieldAuthGroups
                 ],
             ],
         ],
+        // One default preset per staff role, reproducing exactly what that
+        // role's group matrix granted before it was trimmed — used by the
+        // rollout command so existing accounts lose nothing on deploy, and
+        // as the starting bundle for newly created/promoted accounts.
+        // Individual permissions can still be toggled from the access panel.
+        'registrar' => [
+            'full-registrar' => [
+                'label'       => 'Full Registrar',
+                'permissions' => [
+                    'students.view', 'students.manage', 'fees.view',
+                    'grades.manage', 'grades.view', 'calendar.manage',
+                    'calendar.override', 'enrollment.override',
+                    'clearance.manage', 'documents.issue', 'enlistment.manage',
+                ],
+            ],
+        ],
+        'faculty' => [
+            'full-faculty' => [
+                'label'       => 'Full Faculty',
+                'permissions' => ['grades.manage', 'grades.view'],
+            ],
+        ],
+        'dean' => [
+            'full-dean' => [
+                'label'       => 'Full Dean',
+                'permissions' => ['grades.manage', 'grades.view', 'college.manage'],
+            ],
+        ],
+        'chairperson' => [
+            'full-chairperson' => [
+                'label'       => 'Full Chairperson',
+                'permissions' => ['grades.manage', 'grades.view'],
+            ],
+        ],
+        'finance' => [
+            'full-finance' => [
+                'label'       => 'Full Finance',
+                'permissions' => [
+                    'fees.view', 'fees.manage', 'finance.view', 'finance.assess',
+                    'finance.cashier', 'finance.manage', 'finance.override',
+                ],
+            ],
+        ],
     ];
 
     /**
@@ -236,52 +279,17 @@ class AuthGroups extends ShieldAuthGroups
         'admin' => [
             'admin.access',
         ],
-        // Institution-wide by design: a registrar looks up and corrects any
-        // student's record (audited, reason required), but administers nothing else.
-        // fees.manage moved to the finance group — registrar keeps fees.view
-        // (read-only balance/hold context on a student's record) but can no
-        // longer record payments, set rates, or manage the payment-proof
-        // queue; that's Finance's exclusive territory now.
-        'registrar' => [
-            'students.view',
-            'students.manage',
-            'fees.view',
-            'grades.manage',
-            'grades.view',
-            'calendar.manage',
-            'calendar.override',
-            'enrollment.override',
-            'clearance.manage',
-            'documents.issue',
-            'enlistment.manage',
-        ],
-        'faculty' => [
-            'grades.manage',
-            'grades.view',
-        ],
-        'dean' => [
-            'grades.manage',
-            'grades.view',
-            'college.manage',
-        ],
-        'chairperson' => [
-            'grades.manage',
-            'grades.view',
-        ],
-        // Owns tuition rates, fee catalog, payment recording/verification,
-        // holds, discounts, receipts, and reports — fees.view/fees.manage
-        // are the same keys that already gated the existing tuition-rates/
-        // fee-types/payment-proofs routes, reused rather than duplicated.
-        'finance' => [
-            'fees.view',
-            'fees.manage',
-            'finance.view',
-            'finance.assess',
-            'finance.cashier',
-            'finance.manage',
-            'finance.override',
-        ],
-        'student' => [],
-        'user' => [],
+        // Staff roles trimmed to an empty baseline for the same reason as
+        // admin above: their capability now comes from per-user permissions
+        // seeded by that role's preset (see $presets) and adjusted from the
+        // access panel. `can()` cannot subtract a matrix grant per user, so
+        // a non-empty matrix would make per-account restriction impossible.
+        'registrar'   => [],
+        'faculty'     => [],
+        'dean'        => [],
+        'chairperson' => [],
+        'finance'     => [],
+        'student'     => [],
+        'user'        => [],
     ];
 }

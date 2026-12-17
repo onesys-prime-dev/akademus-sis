@@ -75,11 +75,11 @@
         <div class="access-heading__copy">
             <span class="access-heading__icon"><span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span></span>
             <div>
-                <h2 class="ac-page-header__title">Admin access</h2>
+                <h2 class="ac-page-header__title"><?= esc($roleTitle ?? 'Admin') ?> access</h2>
                 <p class="ac-page-header__sub">Manage the permissions assigned to <strong><?= esc($target->username) ?></strong>. Choose a starting preset, then fine-tune access below.</p>
                 <div class="access-heading__meta">
                     <span class="access-chip"><span class="material-symbols-outlined" aria-hidden="true">person</span><?= esc($target->username) ?></span>
-                    <span class="access-chip"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span>Administrator</span>
+                    <span class="access-chip"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span><?= esc($roleTitle ?? 'Admin') ?></span>
                 </div>
             </div>
         </div>
@@ -101,7 +101,9 @@
                     </select>
                 </div>
                 <button type="submit" class="ac-btn ac-btn-primary" data-confirm="Replace all of <?= esc($target->username, 'attr') ?>'s permissions with the selected preset?"><span class="material-symbols-outlined" aria-hidden="true">playlist_add_check</span>Apply preset</button>
-                <p class="access-editor__safety">Applying a preset replaces manageable permissions. Your access limits which permissions can be granted.</p>
+                <p class="access-editor__safety"><?= ! empty($capped)
+                    ? 'Applying a preset replaces manageable permissions. Your access limits which permissions can be granted.'
+                    : 'Applying a preset replaces all of this account\'s permissions.' ?></p>
             </form>
         </aside>
 

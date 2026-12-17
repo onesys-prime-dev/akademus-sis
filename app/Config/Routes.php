@@ -90,7 +90,12 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
     $usersRoster      = ['filter' => 'permission:users.create,users.edit'];
     $usersCreate      = ['filter' => 'permission:users.create'];
     $usersEdit        = ['filter' => 'permission:users.edit'];
-    $manageAdmins     = ['filter' => 'permission:users.manage-admins'];
+    // The access panel serves every manageable role: admin targets need
+    // users.manage-admins, staff targets need users.edit. The target's
+    // group isn't knowable from the URL alone, so the route filter is the
+    // OR of both and UserController::accessPanelTarget() re-checks the
+    // exact permission the target's group requires.
+    $manageAccess     = ['filter' => 'permission:users.manage-admins,users.edit'];
 
     $routes->get('dashboard', 'Admin\AdminController::index');
 
@@ -256,10 +261,10 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
     $routes->post('users/deactivate/(:num)'    , 'Admin\UserController::deactivate/$1', $usersEdit);
     $routes->post('users/sync-enrollment/(:num)', 'Admin\UserController::syncEnrollment/$1', $usersEdit);
 
-    // admin access panel — presets + per-user permission overrides
-    $routes->get('users/(:num)/access'               , 'Admin\UserController::access/$1', $manageAdmins);
-    $routes->post('users/(:num)/access/apply-preset' , 'Admin\UserController::applyPreset/$1', $manageAdmins);
-    $routes->post('users/(:num)/access/update'       , 'Admin\UserController::updateAccess/$1', $manageAdmins);
+    // access panel — role presets + per-user permission overrides
+    $routes->get('users/(:num)/access'               , 'Admin\UserController::access/$1', $manageAccess);
+    $routes->post('users/(:num)/access/apply-preset' , 'Admin\UserController::applyPreset/$1', $manageAccess);
+    $routes->post('users/(:num)/access/update'       , 'Admin\UserController::updateAccess/$1', $manageAccess);
 
     // roles / permissions overview
     $routes->get('roles', 'Admin\RoleController::index');
@@ -291,6 +296,14 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
 });
 
 $routes->group('registrar', ['filter' => 'group:registrar'], function ($routes) use ($studentRecordRoutes, $academicCalendarRoutes, $clearanceInitiateRoute) {
+    // Per-action permission filters layered on top of the group check,
+    // matching the admin group's deny-by-default pattern. The registrar
+    // matrix is empty — every capability is an explicit per-account
+    // permission seeded by the full-registrar preset (AuthGroups::$presets).
+    $gradesManage   = ['filter' => 'permission:grades.manage'];
+    $gradesView     = ['filter' => 'permission:grades.view'];
+    $enrollOverride = ['filter' => 'permission:enrollment.override'];
+
     $routes->get('dashboard', 'RegistrarController::index');
 
     // student records (same controller/permissions as the admin console)
@@ -310,26 +323,28 @@ $routes->group('registrar', ['filter' => 'group:registrar'], function ($routes) 
     $routes->post('notifications/mark-all-read', 'NotificationController::markAllRead');
 
     // student progress / enlistment override tool — institution-wide
-    // counterpart to Chairperson\StudentProgressController.
+    // counterpart to Chairperson\StudentProgressController. Reading it is
+    // informational (group-gated only); granting/revoking an override is an
+    // enrollment.override action.
     $routes->get('student-progress', 'Registrar\StudentProgressController::index');
     $routes->get('student-progress/detail', 'Registrar\StudentProgressController::detail');
-    $routes->post('student-progress/grant-override', 'Registrar\StudentProgressController::grantOverride');
-    $routes->post('student-progress/revoke-override', 'Registrar\StudentProgressController::revokeOverride');
+    $routes->post('student-progress/grant-override', 'Registrar\StudentProgressController::grantOverride', $enrollOverride);
+    $routes->post('student-progress/revoke-override', 'Registrar\StudentProgressController::revokeOverride', $enrollOverride);
 
     // grade approvals — final two stages of the chain (dean_noted ->
     // registrar_approved -> locked), institution-wide.
-    $routes->get('grade-approvals', 'Registrar\GradeApprovalController::index');
-    $routes->get('grade-approvals/class', 'Registrar\GradeApprovalController::show');
-    $routes->post('grade-approvals/approve', 'Registrar\GradeApprovalController::approve');
-    $routes->post('grade-approvals/lock', 'Registrar\GradeApprovalController::lock');
+    $routes->get('grade-approvals', 'Registrar\GradeApprovalController::index', $gradesView);
+    $routes->get('grade-approvals/class', 'Registrar\GradeApprovalController::show', $gradesView);
+    $routes->post('grade-approvals/approve', 'Registrar\GradeApprovalController::approve', $gradesManage);
+    $routes->post('grade-approvals/lock', 'Registrar\GradeApprovalController::lock', $gradesManage);
 
     // grade change requests — registrar issues the correction form and
     // gives final approval (steps 1 and 5 of the chain).
-    $routes->get('grade-change-requests', 'Registrar\GradeChangeRequestController::index');
-    $routes->get('grade-change-requests/search', 'Registrar\GradeChangeRequestController::search');
-    $routes->post('grade-change-requests/issue', 'Registrar\GradeChangeRequestController::issue');
-    $routes->post('grade-change-requests/final-approve', 'Registrar\GradeChangeRequestController::finalApprove');
-    $routes->post('grade-change-requests/process-expired-incompletes', 'Registrar\GradeChangeRequestController::processExpiredIncompletes');
+    $routes->get('grade-change-requests', 'Registrar\GradeChangeRequestController::index', $gradesView);
+    $routes->get('grade-change-requests/search', 'Registrar\GradeChangeRequestController::search', $gradesView);
+    $routes->post('grade-change-requests/issue', 'Registrar\GradeChangeRequestController::issue', $gradesManage);
+    $routes->post('grade-change-requests/final-approve', 'Registrar\GradeChangeRequestController::finalApprove', $gradesManage);
+    $routes->post('grade-change-requests/process-expired-incompletes', 'Registrar\GradeChangeRequestController::processExpiredIncompletes', $gradesManage);
 
     // academic calendar (same controller/permission as the admin console)
     $academicCalendarRoutes($routes);
@@ -441,6 +456,13 @@ $routes->group('finance', ['filter' => 'group:finance'], function ($routes) use 
 });
 
 $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
+    // Per-action permission filters layered on top of the group check. The
+    // dean matrix is empty — capability comes from the per-account
+    // full-dean preset (AuthGroups::$presets) and the access panel.
+    $collegeManage = ['filter' => 'permission:college.manage'];
+    $gradesManage  = ['filter' => 'permission:grades.manage'];
+    $gradesView    = ['filter' => 'permission:grades.view'];
+
     $routes->get('dashboard', 'Dean\DeanController::index');
     $routes->get('profile', 'Dean\DeanController::profile');
     $routes->post('profile/update', 'Dean\DeanController::updateProfile');
@@ -452,16 +474,16 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
     // counts, chairperson assignment, adding departments, editing college
     // details. Scoped to this dean's authorized colleges only (see
     // Dean\CollegeController's class docblock).
-    $routes->get('college', 'Dean\CollegeController::index');
-    $routes->get('college/schedule-overview', 'Dean\CollegeController::scheduleOverview');
-    $routes->get('college/(:num)', 'Dean\CollegeController::show/$1');
-    $routes->post('college/(:num)/update', 'Dean\CollegeController::update/$1');
-    $routes->post('college/(:num)/departments', 'Dean\CollegeController::storeSubDepartment/$1');
-    $routes->get('college/departments/(:num)', 'Dean\CollegeController::department/$1');
-    $routes->post('college/departments/(:num)/add-faculty-access', 'Dean\CollegeController::addFacultyAccess/$1');
-    $routes->post('college/departments/(:num)/remove-faculty-access', 'Dean\CollegeController::removeFacultyAccess/$1');
-    $routes->post('college/departments/(:num)/store-chair', 'Dean\CollegeController::storeChair/$1');
-    $routes->post('college/departments/(:num)/chair/(:num)/remove', 'Dean\CollegeController::removeChair/$1/$2');
+    $routes->get('college', 'Dean\CollegeController::index', $collegeManage);
+    $routes->get('college/schedule-overview', 'Dean\CollegeController::scheduleOverview', $collegeManage);
+    $routes->get('college/(:num)', 'Dean\CollegeController::show/$1', $collegeManage);
+    $routes->post('college/(:num)/update', 'Dean\CollegeController::update/$1', $collegeManage);
+    $routes->post('college/(:num)/departments', 'Dean\CollegeController::storeSubDepartment/$1', $collegeManage);
+    $routes->get('college/departments/(:num)', 'Dean\CollegeController::department/$1', $collegeManage);
+    $routes->post('college/departments/(:num)/add-faculty-access', 'Dean\CollegeController::addFacultyAccess/$1', $collegeManage);
+    $routes->post('college/departments/(:num)/remove-faculty-access', 'Dean\CollegeController::removeFacultyAccess/$1', $collegeManage);
+    $routes->post('college/departments/(:num)/store-chair', 'Dean\CollegeController::storeChair/$1', $collegeManage);
+    $routes->post('college/departments/(:num)/chair/(:num)/remove', 'Dean\CollegeController::removeChair/$1/$2', $collegeManage);
 
     // student-initiated unit overload exception request queue (college-level decision)
     $routes->get('exception-requests'        , 'Dean\ExceptionRequestController::index');
@@ -470,15 +492,15 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
 
     // grade approvals — second stage of the chain (chair_recommended ->
     // dean_noted), scoped to this dean's authorized colleges.
-    $routes->get('grade-approvals', 'Dean\GradeApprovalController::index');
-    $routes->get('grade-approvals/class', 'Dean\GradeApprovalController::show');
-    $routes->post('grade-approvals/note', 'Dean\GradeApprovalController::note');
+    $routes->get('grade-approvals', 'Dean\GradeApprovalController::index', $gradesView);
+    $routes->get('grade-approvals/class', 'Dean\GradeApprovalController::show', $gradesView);
+    $routes->post('grade-approvals/note', 'Dean\GradeApprovalController::note', $gradesManage);
 
     // grade change requests — dean's step in the chain (chair_recommended
     // -> dean_recommended, or rejected).
-    $routes->get('grade-change-requests', 'Dean\GradeChangeApprovalController::index');
-    $routes->post('grade-change-requests/recommend', 'Dean\GradeChangeApprovalController::recommend');
-    $routes->post('grade-change-requests/reject', 'Dean\GradeChangeApprovalController::reject');
+    $routes->get('grade-change-requests', 'Dean\GradeChangeApprovalController::index', $gradesView);
+    $routes->post('grade-change-requests/recommend', 'Dean\GradeChangeApprovalController::recommend', $gradesManage);
+    $routes->post('grade-change-requests/reject', 'Dean\GradeChangeApprovalController::reject', $gradesManage);
 
     // enlistment — dean's step in the chain (chair_recommended -> dean_noted, or returned)
     $routes->get('enlistment-approvals', 'Dean\EnlistmentApprovalController::index');
@@ -492,6 +514,12 @@ $routes->group('dean', ['filter' => 'group:dean'], function ($routes) {
 });
 
 $routes->group('faculty', ['filter' => 'group:faculty'], function ($routes) {
+    // Per-action permission filters layered on top of the group check. The
+    // faculty matrix is empty — capability comes from the per-account
+    // full-faculty preset (AuthGroups::$presets) and the access panel.
+    $gradesManage = ['filter' => 'permission:grades.manage'];
+    $gradesView   = ['filter' => 'permission:grades.view'];
+
     $routes->get('dashboard', 'TeachingLoads::index');
     $routes->get('loads/state', 'TeachingLoads::state');
     $routes->post('loads/swap/request', 'TeachingLoads::requestSwap');
@@ -524,15 +552,15 @@ $routes->group('faculty', ['filter' => 'group:faculty'], function ($routes) {
     $routes->post('notifications/mark-all-read', 'NotificationController::markAllRead');
 
     // grading (my classes -> enter/submit grades -> request a correction once locked)
-    $routes->get('grading', 'Faculty\GradingController::index');
-    $routes->get('grading/class', 'Faculty\GradingController::show');
-    $routes->post('grading/save', 'Faculty\GradingController::saveDraft');
-    $routes->post('grading/submit', 'Faculty\GradingController::submit');
-    $routes->post('grading/request-change', 'Faculty\GradingController::requestChange');
-    $routes->post('grading/request-inc-completion', 'Faculty\GradingController::requestIncCompletion');
-    $routes->get('grading/class/export', 'Faculty\GradingController::exportClassList');
-    $routes->get('grading/change-requests', 'Faculty\GradingController::changeRequests');
-    $routes->post('grading/change-requests/submit', 'Faculty\GradingController::submitChangeResponse');
+    $routes->get('grading', 'Faculty\GradingController::index', $gradesView);
+    $routes->get('grading/class', 'Faculty\GradingController::show', $gradesView);
+    $routes->post('grading/save', 'Faculty\GradingController::saveDraft', $gradesManage);
+    $routes->post('grading/submit', 'Faculty\GradingController::submit', $gradesManage);
+    $routes->post('grading/request-change', 'Faculty\GradingController::requestChange', $gradesManage);
+    $routes->post('grading/request-inc-completion', 'Faculty\GradingController::requestIncCompletion', $gradesManage);
+    $routes->get('grading/class/export', 'Faculty\GradingController::exportClassList', $gradesView);
+    $routes->get('grading/change-requests', 'Faculty\GradingController::changeRequests', $gradesView);
+    $routes->post('grading/change-requests/submit', 'Faculty\GradingController::submitChangeResponse', $gradesManage);
 });
 
 $routes->group('student', ['filter' => 'group:student'], function ($routes) {
@@ -572,6 +600,14 @@ $routes->group('student', ['filter' => 'group:student'], function ($routes) {
 });
 
 $routes->group('chairperson', ['filter' => 'group:chairperson'], function ($routes) {
+    // Per-action permission filters layered on top of the group check. The
+    // chairperson matrix is empty — capability comes from the per-account
+    // full-chairperson preset (AuthGroups::$presets) and the access panel.
+    // Only the grade-approval chain has a matching permission today;
+    // everything else here stays group-gated (no new permission keys).
+    $gradesManage = ['filter' => 'permission:grades.manage'];
+    $gradesView   = ['filter' => 'permission:grades.view'];
+
     $routes->get('dashboard', 'ChairpersonController::index');
     $routes->get('overview', 'ChairpersonController::overview');
     $routes->get('profile', 'ChairpersonController::profile');
@@ -663,14 +699,14 @@ $routes->group('chairperson', ['filter' => 'group:chairperson'], function ($rout
     $routes->post('placement-requests/fulfill' , 'Chairperson\PlacementRequestController::fulfill');
 
     // grade approvals: lock a faculty-submitted class, decide correction requests
-    $routes->get('grade-approvals'                     , 'Chairperson\GradeApprovalController::index');
-    $routes->get('grade-approvals/class'                , 'Chairperson\GradeApprovalController::show');
-    $routes->post('grade-approvals/recommend'           , 'Chairperson\GradeApprovalController::recommend');
-    $routes->get('grade-change-requests'                , 'Chairperson\GradeApprovalController::changeRequestsQueue');
-    $routes->post('grade-change-requests/recommend'      , 'Chairperson\GradeApprovalController::recommendChange');
-    $routes->post('grade-change-requests/reject'         , 'Chairperson\GradeApprovalController::rejectChainRequest');
-    $routes->post('grade-approvals/change-requests/approve', 'Chairperson\GradeApprovalController::approveChange');
-    $routes->post('grade-approvals/change-requests/reject'  , 'Chairperson\GradeApprovalController::rejectChange');
+    $routes->get('grade-approvals'                     , 'Chairperson\GradeApprovalController::index', $gradesView);
+    $routes->get('grade-approvals/class'                , 'Chairperson\GradeApprovalController::show', $gradesView);
+    $routes->post('grade-approvals/recommend'           , 'Chairperson\GradeApprovalController::recommend', $gradesManage);
+    $routes->get('grade-change-requests'                , 'Chairperson\GradeApprovalController::changeRequestsQueue', $gradesView);
+    $routes->post('grade-change-requests/recommend'      , 'Chairperson\GradeApprovalController::recommendChange', $gradesManage);
+    $routes->post('grade-change-requests/reject'         , 'Chairperson\GradeApprovalController::rejectChainRequest', $gradesManage);
+    $routes->post('grade-approvals/change-requests/approve', 'Chairperson\GradeApprovalController::approveChange', $gradesManage);
+    $routes->post('grade-approvals/change-requests/reject'  , 'Chairperson\GradeApprovalController::rejectChange', $gradesManage);
 
     // student academic progress monitoring + graduation candidate review (one page, filtered by "view")
     $routes->get('student-progress'        , 'Chairperson\StudentProgressController::index');

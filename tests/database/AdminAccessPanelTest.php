@@ -42,9 +42,9 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         return auth()->getProvider()->findById($id);
     }
 
-    private function preset(string $slug): array
+    private function preset(string $slug, string $group = 'admin'): array
     {
-        return (new Config\AuthGroups())->presets['admin'][$slug]['permissions'];
+        return (new Config\AuthGroups())->presets[$group][$slug]['permissions'];
     }
 
     private function denialUrl(): string
@@ -80,33 +80,46 @@ final class AdminAccessPanelTest extends CIUnitTestCase
     {
         $super     = $this->makeUser(3100, 'superadmin');
         $super2    = $this->makeUser(3101, 'superadmin');
-        $target    = $this->makeUser(3102, 'admin', 'admin.access');
+        $this->makeUser(3102, 'admin', 'admin.access');
         $registrar = $this->makeUser(3103, 'registrar');
 
-        // Route filter: editing admin access requires users.manage-admins.
-        $this->actingAs($this->makeUser(3104, 'admin', 'admin.access', 'users.edit'));
-        $result = $this->get('/admin/users/3102/access');
-        $result->assertRedirect();
-        $this->assertSame($this->denialUrl(), $result->getRedirectUrl());
+        // Admin targets stay gated on users.manage-admins: the panel route
+        // filter passes on users.edit, but the controller re-check refuses.
+        $editor = $this->makeUser(3104, 'admin', 'admin.access', 'users.edit');
+        $this->actingAs($editor);
+        $this->get('/admin/users/3102/access')->assertStatus(403);
+
+        // …while the same users.edit-only actor CAN open a staff target's
+        // panel — non-admin targets need only users.edit.
+        $this->actingAs($editor);
+        $this->get('/admin/users/' . $registrar->id . '/access')->assertStatus(200);
 
         $this->actingAs($super);
 
         // Sanity: an admin-only target renders the panel.
         $this->get('/admin/users/3102/access')->assertStatus(200);
 
-        // Target scope: non-admin target, superadmin target, self-edit → 403.
-        $this->get('/admin/users/' . $registrar->id . '/access')->assertStatus(403);
+        // Target scope: superadmin target and self-edit → 403; a staff
+        // (registrar) target is a manageable target too.
         $this->get('/admin/users/' . $super2->id . '/access')->assertStatus(403);
         $this->get('/admin/users/' . $super->id . '/access')->assertStatus(403);
+        $this->get('/admin/users/' . $registrar->id . '/access')->assertStatus(200);
 
         // Mutating actions enforce the same guards, not just the GET.
         $this->actingAs($super);
         $this->withSession()->post('/admin/users/' . $super->id . '/access/apply-preset', [
             'preset' => 'full-administrator', csrf_token() => csrf_hash(),
         ])->assertStatus(403);
-        $this->withSession()->post('/admin/users/' . $registrar->id . '/access/update', [
+        $this->withSession()->post('/admin/users/' . $super2->id . '/access/update', [
             'permissions' => ['admin.access'], csrf_token() => csrf_hash(),
         ])->assertStatus(403);
+
+        // A staff target is accepted by the mutating actions (redirects
+        // back to the panel rather than 403).
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/' . $registrar->id . '/access/update', [
+            'permissions' => ['students.view'], csrf_token() => csrf_hash(),
+        ])->assertRedirect();
     }
 
     public function testApplyPresetReplacesPermissionsAndCapsToActor(): void
@@ -271,27 +284,38 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         $this->seeInDatabase('audit_logs', ['action' => 'user.access_changed', 'entity_id' => '3502']);
     }
 
-    public function testRolloutCommandAppliesFullAdministratorToAdminsOnly(): void
+    public function testRolloutCommandAppliesDefaultPresetsToEachRole(): void
     {
         $this->makeUser(3600, 'admin'); // bare admin — nothing synced yet
         $this->makeUser(3601, 'admin', 'admin.access', 'branding.manage');
         $this->makeUser(3602, 'superadmin');
         $this->makeUser(3603, 'registrar');
+        $this->makeUser(3604, 'faculty');
+        $this->makeUser(3605, 'dean');
+        $this->makeUser(3606, 'chairperson');
+        $this->makeUser(3607, 'finance');
+        $this->makeUser(3608, 'student');
 
         // Dry-run (the default) writes nothing.
-        command('auth:apply-admin-preset');
+        command('auth:apply-role-presets');
         $this->assertSame([], $this->fresh(3600)->getPermissions() ?? []);
-
-        // --commit syncs the full preset onto every admin-group account.
-        command('auth:apply-admin-preset --commit');
-        $preset = $this->preset('full-administrator');
-
-        $this->assertEqualsCanonicalizing($preset, $this->fresh(3600)->getPermissions());
-        $this->assertEqualsCanonicalizing($preset, $this->fresh(3601)->getPermissions());
-
-        // Nobody outside the admin group is touched.
         $this->assertSame([], $this->fresh(3603)->getPermissions() ?? []);
-        $this->assertTrue($this->fresh(3602)->can('curriculum.manage')); // superadmin via matrix, unaffected
+
+        // --commit syncs each role's default preset onto its accounts.
+        command('auth:apply-role-presets --commit');
+
+        $this->assertEqualsCanonicalizing($this->preset('full-administrator'), $this->fresh(3600)->getPermissions());
+        $this->assertEqualsCanonicalizing($this->preset('full-administrator'), $this->fresh(3601)->getPermissions());
+        $this->assertEqualsCanonicalizing($this->preset('full-registrar', 'registrar'), $this->fresh(3603)->getPermissions());
+        $this->assertEqualsCanonicalizing($this->preset('full-faculty', 'faculty'), $this->fresh(3604)->getPermissions());
+        $this->assertEqualsCanonicalizing($this->preset('full-dean', 'dean'), $this->fresh(3605)->getPermissions());
+        $this->assertEqualsCanonicalizing($this->preset('full-chairperson', 'chairperson'), $this->fresh(3606)->getPermissions());
+        $this->assertEqualsCanonicalizing($this->preset('full-finance', 'finance'), $this->fresh(3607)->getPermissions());
+
+        // Non-manageable groups are untouched: the student still has no
+        // per-user permissions, superadmin still rides the matrix wildcards.
+        $this->assertSame([], $this->fresh(3608)->getPermissions() ?? []);
+        $this->assertTrue($this->fresh(3602)->can('curriculum.manage'));
     }
 
     public function testSuperadminTargetsCannotBeManagedByAdminGroupActors(): void
@@ -327,5 +351,137 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         $this->withSession()->post('/admin/users/update/3701', [
             'username' => 'testuser3701', 'email' => 'super2@example.com', 'role' => 'admin', csrf_token() => csrf_hash(),
         ])->assertRedirect();
+    }
+
+    /**
+     * Applies the role's default preset to a fresh staff target, then
+     * verifies the checkbox grid can remove one permission and add it back.
+     */
+    private function assertStaffPermissionToggle(string $group, string $slug, int $actorId, int $targetId, string $revoked): void
+    {
+        $super = $this->makeUser($actorId, 'superadmin');
+        $list  = $this->preset($slug, $group);
+        $this->makeUser($targetId, $group, ...$list);
+
+        // The panel renders for a staff target (its role catalog, not admin's).
+        $this->actingAs($super);
+        $this->get('/admin/users/' . $targetId . '/access')->assertStatus(200);
+
+        $remaining = array_values(array_diff($list, [$revoked]));
+        $this->assertNotSame([], $remaining);
+
+        // Remove one permission via the checkbox grid.
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/' . $targetId . '/access/update', [
+            'permissions' => $remaining, csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+
+        $fresh = $this->fresh($targetId);
+        $this->assertFalse($fresh->can($revoked), "{$group}: {$revoked} should be removable");
+        $this->assertTrue($fresh->can($remaining[0]), "{$group}: other permissions should remain");
+
+        // Add it back.
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/' . $targetId . '/access/update', [
+            'permissions' => $list, csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+
+        $this->assertTrue($this->fresh($targetId)->can($revoked), "{$group}: {$revoked} should be re-grantable");
+    }
+
+    public function testRegistrarPermissionCanBeRemovedAndAddedIndividually(): void
+    {
+        $this->assertStaffPermissionToggle('registrar', 'full-registrar', 3800, 3801, 'documents.issue');
+    }
+
+    public function testFacultyPermissionCanBeRemovedAndAddedIndividually(): void
+    {
+        $this->assertStaffPermissionToggle('faculty', 'full-faculty', 3900, 3901, 'grades.manage');
+    }
+
+    public function testDeanPermissionCanBeRemovedAndAddedIndividually(): void
+    {
+        $this->assertStaffPermissionToggle('dean', 'full-dean', 4000, 4001, 'college.manage');
+    }
+
+    public function testChairpersonPermissionCanBeRemovedAndAddedIndividually(): void
+    {
+        $this->assertStaffPermissionToggle('chairperson', 'full-chairperson', 4100, 4101, 'grades.view');
+    }
+
+    public function testFinancePermissionCanBeRemovedAndAddedIndividually(): void
+    {
+        $this->assertStaffPermissionToggle('finance', 'full-finance', 4200, 4201, 'finance.cashier');
+    }
+
+    public function testAdminManagingStaffDoesNotNeedToHoldThePermissions(): void
+    {
+        // Actor holds users.edit (enough to open a staff target's panel)
+        // but none of the faculty catalog itself.
+        $actor = $this->makeUser(4300, 'admin', 'admin.access', 'users.edit');
+        $this->makeUser(4301, 'faculty', 'grades.view');
+
+        // Panel renders for the staff target, uncapped.
+        $this->actingAs($actor);
+        $this->get('/admin/users/4301/access')->assertStatus(200);
+
+        // Grant grades.manage — a permission the actor does NOT hold.
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/4301/access/update', [
+            'permissions' => ['grades.view', 'grades.manage'], csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+        $this->assertTrue($this->fresh(4301)->can('grades.manage'));
+
+        // Applying the role's preset is uncapped too.
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/4301/access/apply-preset', [
+            'preset' => 'full-faculty', csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+        $this->assertEqualsCanonicalizing($this->preset('full-faculty', 'faculty'), $this->fresh(4301)->getPermissions());
+
+        // …and a permission can be revoked back off.
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/4301/access/update', [
+            'permissions' => ['grades.view'], csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+        $this->assertEqualsCanonicalizing(['grades.view'], $this->fresh(4301)->getPermissions());
+
+        // The staff-target path never opens an admin or superadmin target.
+        $this->makeUser(4302, 'admin', 'admin.access');
+        $this->makeUser(4303, 'superadmin');
+        $this->actingAs($actor);
+        $this->get('/admin/users/4302/access')->assertStatus(403);
+        $this->get('/admin/users/4303/access')->assertStatus(403);
+    }
+
+    public function testAdminManagingAdminIsStillCappedToActorsPermissions(): void
+    {
+        // Actor can manage admins and holds programs.manage — but NOT
+        // branding.manage.
+        $actor = $this->makeUser(4310, 'admin', 'admin.access', 'users.edit', 'users.manage-admins', 'programs.manage');
+        $this->makeUser(4311, 'admin', 'admin.access');
+
+        // Checkbox save: branding.manage is filtered out; programs.manage
+        // (held by the actor) is granted.
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/4311/access/update', [
+            'permissions' => ['admin.access', 'programs.manage', 'branding.manage'], csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+
+        $fresh = $this->fresh(4311);
+        $this->assertTrue($fresh->can('programs.manage'));
+        $this->assertFalse($fresh->can('branding.manage'));
+
+        // Preset apply stays capped too: full-administrator lands only the
+        // permissions the actor itself holds.
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/4311/access/apply-preset', [
+            'preset' => 'full-administrator', csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+
+        $this->assertEqualsCanonicalizing(
+            ['admin.access', 'users.edit', 'users.manage-admins', 'programs.manage'],
+            $this->fresh(4311)->getPermissions()
+        );
     }
 }

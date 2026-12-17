@@ -26,9 +26,15 @@ final class RegistrarPermissionsTest extends CIUnitTestCase
         return auth()->getProvider()->findById($id);
     }
 
-    public function testRegistrarCanViewAndManageStudents(): void
+    public function testRegistrarCanViewAndManageStudentsWithTheFullRegistrarPreset(): void
     {
         $registrar = $this->userIn('registrar', 1001);
+
+        // The registrar matrix is trimmed — a bare account has nothing.
+        $this->assertFalse($registrar->can('students.view'));
+        $this->assertFalse($registrar->can('students.manage'));
+
+        $registrar->syncPermissions(...(new Config\AuthGroups())->presets['registrar']['full-registrar']['permissions']);
 
         $this->assertTrue($registrar->can('students.view'));
         $this->assertTrue($registrar->can('students.manage'));

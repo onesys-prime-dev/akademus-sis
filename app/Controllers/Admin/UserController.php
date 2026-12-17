@@ -19,10 +19,13 @@ class UserController extends BaseController
 {
     protected CollegeModel $collegeModel;
 
-    private const ROLES = ['admin', 'registrar', 'dean', 'chairperson', 'faculty', 'student'];
+    private const ROLES = ['admin', 'registrar', 'dean', 'chairperson', 'faculty', 'student', 'finance'];
 
     /** Chairpersons are assigned via a specific Department (see Admin\DepartmentController::storeChair). */
-    private const CREATABLE_ROLES = ['admin', 'registrar', 'dean', 'faculty', 'student'];
+    private const CREATABLE_ROLES = ['admin', 'registrar', 'dean', 'faculty', 'student', 'finance'];
+
+    /** Groups whose per-account permissions the access panel manages. */
+    private const MANAGEABLE_GROUPS = ['admin', 'registrar', 'faculty', 'dean', 'chairperson', 'finance'];
 
     public function __construct()
     {
@@ -120,6 +123,7 @@ class UserController extends BaseController
         );
 
         $canManageAdmins = (bool) auth()->user()->can('users.manage-admins');
+        $canEditUsers    = (bool) auth()->user()->can('users.edit');
         $adminPresets    = [];
 
         if ($canManageAdmins) {
@@ -129,21 +133,23 @@ class UserController extends BaseController
         }
 
         return view('admin/users/index', [
-            'pageTitle'       => 'User Accounts',
-            'activeAdmin'     => 'users',
-            'users'           => $users,
-            'roleFilter'      => $roleFilter,
-            'search'          => $search,
-            'roles'           => self::ROLES,
-            'departments'     => $this->collegeModel->findAll(),
-            'subDepartments'  => $subDepartments,
-            'sections'        => $sections,
-            'page'            => $page,
-            'totalPages'      => $totalPages,
-            'totalUsers'      => $totalUsers,
-            'perPage'         => $perPage,
-            'canManageAdmins' => $canManageAdmins,
-            'adminPresets'    => $adminPresets,
+            'pageTitle'        => 'User Accounts',
+            'activeAdmin'      => 'users',
+            'users'            => $users,
+            'roleFilter'       => $roleFilter,
+            'search'           => $search,
+            'roles'            => self::ROLES,
+            'departments'      => $this->collegeModel->findAll(),
+            'subDepartments'   => $subDepartments,
+            'sections'         => $sections,
+            'page'             => $page,
+            'totalPages'       => $totalPages,
+            'totalUsers'       => $totalUsers,
+            'perPage'          => $perPage,
+            'canManageAdmins'  => $canManageAdmins,
+            'canEditUsers'     => $canEditUsers,
+            'manageableGroups' => self::MANAGEABLE_GROUPS,
+            'adminPresets'     => $adminPresets,
         ]);
     }
 
@@ -171,28 +177,31 @@ class UserController extends BaseController
         $role         = $this->request->getPost('role');
 
         // Creating an admin/superadmin account is admin-managing territory:
-        // users.manage-admins is required on top of users.create. A new
-        // admin's capability comes from a preset (the admin group matrix now
-        // grants only admin.access), so the preset is resolved up front too —
-        // a bad one must not leave a half-created admin with nothing.
+        // users.manage-admins is required on top of users.create.
         if (in_array($role, ['admin', 'superadmin'], true) && ! auth()->user()->can('users.manage-admins')) {
             return $this->denyAccess();
         }
 
-        $adminPreset = null;
+        // Every manageable role's capability now comes from a per-user
+        // preset (all group matrices are empty baselines), so the preset is
+        // resolved up front — a bad one must not leave a half-created
+        // account with nothing. The five staff roles each have a single
+        // default preset that resolves automatically; only admin has a
+        // picker field.
+        $rolePreset = null;
 
-        if ($role === 'admin') {
-            $adminPreset = $this->requestedAdminPreset();
+        if (in_array($role, self::MANAGEABLE_GROUPS, true)) {
+            $rolePreset = $this->requestedPreset($role);
 
-            if ($adminPreset === null) {
+            if ($rolePreset === null) {
                 return redirect()
                     ->back()
                     ->withInput()
-                    ->with('errors', ['admin_preset' => 'Choose an access preset for the new admin account.']);
+                    ->with('errors', ['admin_preset' => 'Choose an access preset for the new ' . $role . ' account.']);
             }
         }
 
-        $departmentId = in_array($role, ['admin', 'registrar'], true) ? null : $this->request->getPost('department_id');
+        $departmentId = in_array($role, ['admin', 'registrar', 'finance'], true) ? null : $this->request->getPost('department_id');
 
         // The minimum student->cohort link (block enrollment reads this
         // server-side — see StudentEnrollment::enrollBlock).
@@ -237,8 +246,8 @@ class UserController extends BaseController
         $user = $users->findById($users->getInsertID());
         $user->addGroup($role);
 
-        if ($adminPreset !== null) {
-            $this->syncAdminPreset($user, $adminPreset, []);
+        if ($rolePreset !== null) {
+            $this->syncRolePreset($user, $role, $rolePreset, []);
         }
 
         $employmentStatus = $role === 'faculty' ? ($this->request->getPost('employment_status') ?: null) : null;
@@ -501,19 +510,19 @@ class UserController extends BaseController
             return $this->denyAccess();
         }
 
-        // Promoting into the admin group lands the account with zero real
-        // capability if the preset step is skipped (the admin matrix now
-        // grants only admin.access) — same picker + cap as creation.
-        $adminPreset = null;
+        // Promoting into any manageable group lands the account with zero
+        // real capability if the preset step is skipped (every group matrix
+        // is now an empty baseline) — same picker + cap rules as creation.
+        $rolePreset = null;
 
-        if ($role === 'admin' && $beforeGroups !== ['admin']) {
-            $adminPreset = $this->requestedAdminPreset();
+        if ($role !== null && in_array($role, self::MANAGEABLE_GROUPS, true) && $beforeGroups !== [$role]) {
+            $rolePreset = $this->requestedPreset($role);
 
-            if ($adminPreset === null) {
+            if ($rolePreset === null) {
                 return redirect()
                     ->back()
                     ->withInput()
-                    ->with('errors', ['admin_preset' => 'Choose an access preset for the promoted admin account.']);
+                    ->with('errors', ['admin_preset' => 'Choose an access preset for the promoted ' . $role . ' account.']);
             }
         }
 
@@ -562,7 +571,7 @@ class UserController extends BaseController
         }
 
         if (! $isChair) {
-            $departmentId = in_array($role, ['admin', 'registrar'], true) ? null : $this->request->getPost('department_id');
+            $departmentId = in_array($role, ['admin', 'registrar', 'finance'], true) ? null : $this->request->getPost('department_id');
             $sectionId    = $role === 'student' ? $this->request->getPost('section_id') ?: null : null;
 
             if ($sectionId !== null && (new SectionModel())->find((int) $sectionId) === null) {
@@ -587,8 +596,8 @@ class UserController extends BaseController
                 );
             }
 
-            if ($adminPreset !== null) {
-                $this->syncAdminPreset($user, $adminPreset, $user->getPermissions() ?? []);
+            if ($rolePreset !== null) {
+                $this->syncRolePreset($user, $role, $rolePreset, $user->getPermissions() ?? []);
             }
 
             $beforeAssignment = db_connect()->table('users')
@@ -810,23 +819,23 @@ class UserController extends BaseController
 
     /**
      * ------------------------------------------------------------------
-     * Admin access panel (presets + per-user permission overrides)
+     * Access panel (role presets + per-user permission overrides)
      * ------------------------------------------------------------------
      */
 
     /**
-     * Permission keys the access panel manages for an admin account: the
-     * union of every admin preset's list (insertion-ordered). The trimmed
-     * admin group matrix grants none of these by default — they live on
-     * the account itself via Shield's per-user permissions.
+     * Permission keys the access panel manages for an account in $group:
+     * the union of every preset under that group (insertion-ordered). The
+     * group's matrix grants none of these by default — they live on the
+     * account itself via Shield's per-user permissions.
      *
      * @return list<string>
      */
-    private function adminPermissionCatalog(): array
+    private function permissionCatalogFor(string $group): array
     {
         $keys = [];
 
-        foreach (config('AuthGroups')->presets['admin'] ?? [] as $preset) {
+        foreach (config('AuthGroups')->presets[$group] ?? [] as $preset) {
             foreach ($preset['permissions'] as $permission) {
                 $keys[$permission] = true;
             }
@@ -836,32 +845,47 @@ class UserController extends BaseController
     }
 
     /**
-     * The admin catalog filtered to what the acting account itself holds.
-     * Every grantable list (panel checkboxes, preset application, creation,
-     * promotion) is capped to this — no account can hand out, or enable
-     * for another account, a permission it doesn't already hold itself.
-     * `can()` consults the group matrix too, so a superadmin's wildcards
-     * pass everything.
+     * The permissions the acting account may grant/revoke for a target in
+     * $group. Admin targets keep the strict cap: the actor can only hand
+     * out what it holds itself (`can()` consults the group matrix too, so
+     * a superadmin's wildcards pass everything). Any other manageable
+     * staff role is uncapped — an account holding users.edit may grant or
+     * revoke any permission valid for that target's role, whether or not
+     * the actor holds it.
      *
      * @return list<string>
      */
-    private function grantablePermissions(): array
+    private function grantablePermissionsFor(string $group): array
     {
+        $catalog = $this->permissionCatalogFor($group);
+
+        if ($group !== 'admin') {
+            return $catalog;
+        }
+
         $actor = auth()->user();
 
         return array_values(array_filter(
-            $this->adminPermissionCatalog(),
+            $catalog,
             static fn (string $permission): bool => $actor->can($permission)
         ));
     }
 
     /**
+     * A preset's permission list after the group's cap is applied:
+     * unfiltered for non-admin staff groups, filtered to what the acting
+     * account holds for admin.
+     *
      * @param array{label: string, permissions: list<string>} $preset
      *
      * @return list<string>
      */
-    private function cappedPresetPermissions(array $preset): array
+    private function cappedPresetPermissions(array $preset, string $group): array
     {
+        if ($group !== 'admin') {
+            return array_values($preset['permissions']);
+        }
+
         $actor = auth()->user();
 
         return array_values(array_filter(
@@ -871,38 +895,43 @@ class UserController extends BaseController
     }
 
     /**
-     * Resolves the `admin_preset` form field (defaulting to
-     * full-administrator when absent, matching the picker's own default)
-     * to its slug + config definition; null when the submitted slug isn't
-     * a defined admin preset.
+     * Resolves the preset for a role: the `admin_preset` form field when
+     * one was submitted, else the role's default. Admin's picker defaults
+     * to full-administrator; every other manageable role has exactly one
+     * preset, whose slug is the unambiguous default (no picker UI is
+     * rendered for those roles). Null when the submitted slug isn't a
+     * defined preset for $group.
      *
      * @return array{slug: string, preset: array{label: string, permissions: list<string>}}|null
      */
-    private function requestedAdminPreset(): ?array
+    private function requestedPreset(string $group): ?array
     {
+        $presets = config('AuthGroups')->presets[$group] ?? [];
         $raw     = $this->request->getPost('admin_preset');
         $slug    = is_string($raw) ? trim($raw) : '';
-        $presets = config('AuthGroups')->presets['admin'] ?? [];
 
         if ($slug === '') {
-            $slug = 'full-administrator';
+            $slug = $group === 'admin'
+                ? 'full-administrator'
+                : (string) (array_key_first($presets) ?? '');
         }
 
         return isset($presets[$slug]) ? ['slug' => $slug, 'preset' => $presets[$slug]] : null;
     }
 
     /**
-     * Applies a resolved admin preset to the user — capped to what the
-     * acting account holds — via syncPermissions(), and records the
+     * Applies a resolved role preset to the user — capped per the target
+     * group's rule — via syncPermissions(), and records the
      * user.access_changed audit entry. One code path shared by creation
-     * (store), promotion (update), and the panel's apply-preset action.
+     * (store), role-change promotion (update), and the panel's
+     * apply-preset action.
      *
      * @param array{slug: string, preset: array{label: string, permissions: list<string>}} $presetInfo
      * @param list<string>                                                                   $before
      */
-    private function syncAdminPreset(User $user, array $presetInfo, array $before): void
+    private function syncRolePreset(User $user, string $group, array $presetInfo, array $before): void
     {
-        $permissions = $this->cappedPresetPermissions($presetInfo['preset']);
+        $permissions = $this->cappedPresetPermissions($presetInfo['preset'], $group);
 
         $user->syncPermissions(...$permissions);
 
@@ -920,12 +949,20 @@ class UserController extends BaseController
 
     /**
      * Resolves the panel's target, enforcing its scope rules. The panel
-     * only means something for an account whose ONLY group is admin: a
-     * superadmin's access comes from the untouched group-matrix wildcards
-     * (the grid would show an all-unchecked lie), and any other group has
-     * no defined meaning for these keys. Self-edit is blocked too — an
-     * account could otherwise strip its own users.manage-admins and lock
+     * only means something for an account whose ONLY group is one of the
+     * manageable roles (admin + the five staff groups): a superadmin's
+     * access comes from the untouched group-matrix wildcards (the grid
+     * would show an all-unchecked lie), and any other group has no defined
+     * meaning for these keys. Self-edit is blocked too — an account could
+     * otherwise strip its own users.manage-admins / users.edit and lock
      * itself out of the panel with no way back short of a superadmin.
+     *
+     * Which permission the actor needs depends on the target's group:
+     * admin accounts stay gated on users.manage-admins (unchanged); any
+     * other manageable staff account only needs users.edit — the same key
+     * that already gates editing that account's other fields. The panel's
+     * route filter is the OR of both because the target's group isn't
+     * knowable from the URL alone; this is the authoritative re-check.
      *
      * @return User|\CodeIgniter\HTTP\ResponseInterface
      */
@@ -941,7 +978,15 @@ class UserController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
-        if ($user->getGroups() !== ['admin']) {
+        $groups = $user->getGroups() ?? [];
+
+        if (count($groups) !== 1 || ! in_array($groups[0], self::MANAGEABLE_GROUPS, true)) {
+            return $this->denyAccess();
+        }
+
+        $required = $groups[0] === 'admin' ? 'users.manage-admins' : 'users.edit';
+
+        if (! auth()->user()->can($required)) {
             return $this->denyAccess();
         }
 
@@ -971,10 +1016,11 @@ class UserController extends BaseController
     }
 
     /**
-     * Access panel for an admin-group account: preset picker plus a
-     * checkbox per permission key, checked from the account's current
-     * per-user permissions. The offered list never includes a permission
-     * the acting account doesn't itself hold (see grantablePermissions()).
+     * Access panel for an account in any manageable group: preset picker
+     * plus a checkbox per permission key, checked from the account's
+     * current per-user permissions. Admin targets offer only permissions
+     * the acting account itself holds (see grantablePermissionsFor());
+     * staff-role targets offer the full role catalog.
      */
     public function access($id)
     {
@@ -984,9 +1030,11 @@ class UserController extends BaseController
             return $user;
         }
 
+        $group     = ($user->getGroups() ?? [])[0];
         $current   = $user->getPermissions() ?? [];
-        $grantable = $this->grantablePermissions();
+        $grantable = $this->grantablePermissionsFor($group);
         $labels    = config('AuthGroups')->permissions;
+        $roleTitle = config('AuthGroups')->groups[$group]['title'] ?? ucfirst($group);
 
         $permissions = [];
 
@@ -1000,17 +1048,21 @@ class UserController extends BaseController
 
         $presets = [];
 
-        foreach (config('AuthGroups')->presets['admin'] ?? [] as $slug => $preset) {
+        foreach (config('AuthGroups')->presets[$group] ?? [] as $slug => $preset) {
             $presets[$slug] = [
                 'label' => $preset['label'],
-                'count' => count($this->cappedPresetPermissions($preset)),
+                'count' => count($this->cappedPresetPermissions($preset, $group)),
             ];
         }
 
         return view('admin/users/access', [
-            'pageTitle'   => 'Admin Access — ' . $user->username,
+            'pageTitle'   => $roleTitle . ' Access — ' . $user->username,
             'activeAdmin' => 'users',
             'target'      => $user,
+            'roleTitle'   => $roleTitle,
+            // Admin targets are capped to the actor's own permissions;
+            // staff-role targets are not.
+            'capped'      => $group === 'admin',
             'presets'     => $presets,
             'permissions' => $permissions,
             // Held permissions the acting account cannot grant/toggle itself
@@ -1022,8 +1074,8 @@ class UserController extends BaseController
     }
 
     /**
-     * Replaces the target admin account's per-user permissions with the
-     * chosen preset (capped to what the acting account holds).
+     * Replaces the target account's per-user permissions with the chosen
+     * preset (capped per the target group's rule).
      */
     public function applyPreset($id)
     {
@@ -1033,9 +1085,10 @@ class UserController extends BaseController
             return $user;
         }
 
+        $group   = ($user->getGroups() ?? [])[0];
         $raw     = $this->request->getPost('preset');
         $slug    = is_string($raw) ? trim($raw) : '';
-        $presets = config('AuthGroups')->presets['admin'] ?? [];
+        $presets = config('AuthGroups')->presets[$group] ?? [];
         $preset  = $presets[$slug] ?? null;
 
         if ($preset === null) {
@@ -1044,7 +1097,7 @@ class UserController extends BaseController
                 ->with('errors', ['Pick a valid access preset to apply.']);
         }
 
-        $this->syncAdminPreset($user, ['slug' => $slug, 'preset' => $preset], $user->getPermissions() ?? []);
+        $this->syncRolePreset($user, $group, ['slug' => $slug, 'preset' => $preset], $user->getPermissions() ?? []);
 
         return redirect()
             ->to('/admin/users/' . (int) $id . '/access')
@@ -1064,7 +1117,8 @@ class UserController extends BaseController
             return $user;
         }
 
-        $grantable = $this->grantablePermissions();
+        $group     = ($user->getGroups() ?? [])[0];
+        $grantable = $this->grantablePermissionsFor($group);
 
         $submitted = array_values(array_intersect(
             array_values(array_filter((array) $this->request->getPost('permissions'), 'is_string')),

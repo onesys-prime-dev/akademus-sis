@@ -69,4 +69,35 @@ final class AuthGroupsPresetsTest extends CIUnitTestCase
         $this->assertTrue($super->can('curriculum.manage'));
         $this->assertTrue($super->can('users.manage-admins'));
     }
+
+    public function testStaffRoleMatricesAreTrimmedAndDefaultPresetsMatchTheirOldGrants(): void
+    {
+        $config  = new Config\AuthGroups();
+        $roles   = [
+            'registrar'   => 'full-registrar',
+            'faculty'     => 'full-faculty',
+            'dean'        => 'full-dean',
+            'chairperson' => 'full-chairperson',
+            'finance'     => 'full-finance',
+        ];
+
+        $id = 2005;
+
+        foreach ($roles as $group => $slug) {
+            $this->assertSame([], $config->matrix[$group], "matrix for {$group} must be trimmed to empty");
+
+            $user = $this->userIn($group, $id++);
+            $list = $config->presets[$group][$slug]['permissions'];
+
+            foreach ($list as $permission) {
+                $this->assertFalse($user->can($permission), "bare {$group} must not get {$permission} from the matrix");
+            }
+
+            $user->syncPermissions(...$list);
+
+            foreach ($list as $permission) {
+                $this->assertTrue($user->can($permission), "expected {$group} can({$permission})");
+            }
+        }
+    }
 }
