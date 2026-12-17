@@ -71,101 +71,122 @@ $tuitionRateRoutes = static function ($routes): void {
 // dual-enrolled in 'admin') was otherwise bounced here by
 // DashboardController and then denied by this same filter.
 $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($routes) use ($studentRecordRoutes, $tuitionRateRoutes) {
+    // Deny-by-default per-action permission filters layered on top of the
+    // group check (same pattern as $studentRecordRoutes / $tuitionRateRoutes).
+    // The `admin` group matrix now grants only admin.access — every real
+    // capability below is an explicit per-account permission (seeded by a
+    // preset and fine-tuned from Admin\UserController's access panel; see
+    // AuthGroups::$presets).
+    $programsManage   = ['filter' => 'permission:programs.manage'];
+    $subjectsManage   = ['filter' => 'permission:subjects.manage'];
+    $curriculumManage = ['filter' => 'permission:curriculum.manage'];
+    $orgManage        = ['filter' => 'permission:org-structure.manage'];
+    $facilitiesManage = ['filter' => 'permission:facilities.manage'];
+    $academicYears    = ['filter' => 'permission:academic-years.manage'];
+    $academicSettings = ['filter' => 'permission:academic-settings.manage'];
+    $branding         = ['filter' => 'permission:branding.manage'];
+    $gradingScales    = ['filter' => 'permission:grading-scales.manage'];
+    $systemAudit      = ['filter' => 'permission:system.audit'];
+    $usersRoster      = ['filter' => 'permission:users.create,users.edit'];
+    $usersCreate      = ['filter' => 'permission:users.create'];
+    $usersEdit        = ['filter' => 'permission:users.edit'];
+    $manageAdmins     = ['filter' => 'permission:users.manage-admins'];
+
     $routes->get('dashboard', 'Admin\AdminController::index');
 
     // create programs
-    $routes->get('programs'               , 'Admin\ProgramController::index');
-    $routes->get('programs/create'        , 'Admin\ProgramController::create');
-    $routes->post('programs/store'        , 'Admin\ProgramController::store');
+    $routes->get('programs'               , 'Admin\ProgramController::index', $programsManage);
+    $routes->get('programs/create'        , 'Admin\ProgramController::create', $programsManage);
+    $routes->post('programs/store'        , 'Admin\ProgramController::store', $programsManage);
 
-    $routes->get('programs/edit/(:num)'   , 'Admin\ProgramController::edit/$1');
-    $routes->post('programs/update/(:num)', 'Admin\ProgramController::update/$1');
+    $routes->get('programs/edit/(:num)'   , 'Admin\ProgramController::edit/$1', $programsManage);
+    $routes->post('programs/update/(:num)', 'Admin\ProgramController::update/$1', $programsManage);
 
-    $routes->post('programs/toggle-status/(:num)' , 'Admin\ProgramController::toggleStatus/$1');
+    $routes->post('programs/toggle-status/(:num)' , 'Admin\ProgramController::toggleStatus/$1', $programsManage);
 
     // transfer a program to a different department
-    $routes->post('programs/(:num)/transfer/preview', 'Admin\ProgramController::transferPreview/$1');
-    $routes->post('programs/(:num)/transfer'        , 'Admin\ProgramController::transfer/$1');
+    $routes->post('programs/(:num)/transfer/preview', 'Admin\ProgramController::transferPreview/$1', $programsManage);
+    $routes->post('programs/(:num)/transfer'        , 'Admin\ProgramController::transfer/$1', $programsManage);
 
     // create subjects
-    $routes->get('subjects'               , 'Admin\SubjectController::index');
-    $routes->get('subjects/create'        , 'Admin\SubjectController::create');
-    $routes->post('subjects/store'        , 'Admin\SubjectController::store');
+    $routes->get('subjects'               , 'Admin\SubjectController::index', $subjectsManage);
+    $routes->get('subjects/create'        , 'Admin\SubjectController::create', $subjectsManage);
+    $routes->post('subjects/store'        , 'Admin\SubjectController::store', $subjectsManage);
 
-    $routes->get('subjects/edit/(:num)'   , 'Admin\SubjectController::edit/$1');
-    $routes->post('subjects/update/(:num)', 'Admin\SubjectController::update/$1');
-    $routes->post('subjects/update-owner/(:num)', 'Admin\SubjectController::updateOwner/$1');
-    $routes->post('subjects/bulk-delete', 'Admin\SubjectController::bulkDestroy');
+    $routes->get('subjects/edit/(:num)'   , 'Admin\SubjectController::edit/$1', $subjectsManage);
+    $routes->post('subjects/update/(:num)', 'Admin\SubjectController::update/$1', $subjectsManage);
+    $routes->post('subjects/update-owner/(:num)', 'Admin\SubjectController::updateOwner/$1', $subjectsManage);
+    $routes->post('subjects/bulk-delete', 'Admin\SubjectController::bulkDestroy', $subjectsManage);
 
-    $routes->post('subjects/toggle-status/(:num)', 'Admin\SubjectController::toggleStatus/$1');
-    $routes->post('subjects/(:num)/prerequisites', 'Admin\SubjectController::addPrerequisite/$1');
-    $routes->post('subjects/(:num)/prerequisites/(:num)/remove', 'Admin\SubjectController::removePrerequisite/$1/$2');
-    $routes->post('subjects/(:num)/corequisites', 'Admin\SubjectController::addCorequisite/$1');
-    $routes->post('subjects/(:num)/corequisites/(:num)/remove', 'Admin\SubjectController::removeCorequisite/$1/$2');
+    $routes->post('subjects/toggle-status/(:num)', 'Admin\SubjectController::toggleStatus/$1', $subjectsManage);
+    $routes->post('subjects/(:num)/prerequisites', 'Admin\SubjectController::addPrerequisite/$1', $subjectsManage);
+    $routes->post('subjects/(:num)/prerequisites/(:num)/remove', 'Admin\SubjectController::removePrerequisite/$1/$2', $subjectsManage);
+    $routes->post('subjects/(:num)/corequisites', 'Admin\SubjectController::addCorequisite/$1', $subjectsManage);
+    $routes->post('subjects/(:num)/corequisites/(:num)/remove', 'Admin\SubjectController::removeCorequisite/$1/$2', $subjectsManage);
 
     // Step 9: subject component templates (Lecture/Laboratory/etc. split)
-    $routes->post('subjects/(:num)/components', 'Admin\SubjectController::addComponentTemplate/$1');
-    $routes->post('subjects/(:num)/components/(:num)/deactivate', 'Admin\SubjectController::deactivateComponentTemplate/$1/$2');
+    $routes->post('subjects/(:num)/components', 'Admin\SubjectController::addComponentTemplate/$1', $subjectsManage);
+    $routes->post('subjects/(:num)/components/(:num)/deactivate', 'Admin\SubjectController::deactivateComponentTemplate/$1/$2', $subjectsManage);
 
-    $routes->get('subject-substitutions'            , 'Admin\SubjectSubstitutionController::index');
-    $routes->post('subject-substitutions/store'     , 'Admin\SubjectSubstitutionController::store');
-    $routes->post('subject-substitutions/deactivate/(:num)', 'Admin\SubjectSubstitutionController::deactivate/$1');
+    $routes->get('subject-substitutions'            , 'Admin\SubjectSubstitutionController::index', $subjectsManage);
+    $routes->post('subject-substitutions/store'     , 'Admin\SubjectSubstitutionController::store', $subjectsManage);
+    $routes->post('subject-substitutions/deactivate/(:num)', 'Admin\SubjectSubstitutionController::deactivate/$1', $subjectsManage);
 
-    $routes->get('audit-logs', 'Admin\AuditLogController::index');
-    $routes->get('academic-health', 'Admin\AcademicHealthController::index');
+    $routes->get('audit-logs', 'Admin\AuditLogController::index', $systemAudit);
+    $routes->get('academic-health', 'Admin\AcademicHealthController::index', $systemAudit);
 
-    $routes->get('curriculum'               , 'Admin\CurriculumController::index');
-    $routes->get('curriculum/create'        , 'Admin\CurriculumController::create');
-    $routes->post('curriculum/store'        , 'Admin\CurriculumController::store');
+    $routes->get('curriculum'               , 'Admin\CurriculumController::index', $curriculumManage);
+    $routes->get('curriculum/create'        , 'Admin\CurriculumController::create', $curriculumManage);
+    $routes->post('curriculum/store'        , 'Admin\CurriculumController::store', $curriculumManage);
 
-    $routes->get('curriculum/edit/(:num)'   , 'Admin\CurriculumController::edit/$1');
-    $routes->post('curriculum/update/(:num)', 'Admin\CurriculumController::update/$1');
+    $routes->get('curriculum/edit/(:num)'   , 'Admin\CurriculumController::edit/$1', $curriculumManage);
+    $routes->post('curriculum/update/(:num)', 'Admin\CurriculumController::update/$1', $curriculumManage);
 
-    $routes->post('curriculum/toggle/(:num)', 'Admin\CurriculumController::toggleStatus/$1');
-    $routes->post('curriculum/delete/(:num)', 'Admin\CurriculumController::delete/$1');
+    $routes->post('curriculum/toggle/(:num)', 'Admin\CurriculumController::toggleStatus/$1', $curriculumManage);
+    $routes->post('curriculum/delete/(:num)', 'Admin\CurriculumController::delete/$1', $curriculumManage);
 
     // Step 1: list every curriculum. Step 2: click one into the
     // builder-style workspace (year level + semester tabs, add/remove
     // subjects inline) — mirrors the Chairperson Curriculum Builder's UX.
-    $routes->get('curriculum-subjects'              , 'Admin\CurriculumSubjectController::index');
-    $routes->get('curriculum-subjects/manage/(:num)', 'Admin\CurriculumSubjectController::manage/$1');
-    $routes->get('curriculum-subjects/search'                        , 'Admin\CurriculumSubjectController::searchSubjects');
-    $routes->post('curriculum-subjects/add'                          , 'Admin\CurriculumSubjectController::addSubject');
-    $routes->post('curriculum-subjects/subject/(:num)/remove'        , 'Admin\CurriculumSubjectController::removeSubject/$1');
-    $routes->post('curriculum-subjects/subject/(:num)/classification', 'Admin\CurriculumSubjectController::updateClassification/$1');
+    $routes->get('curriculum-subjects'              , 'Admin\CurriculumSubjectController::index', $curriculumManage);
+    $routes->get('curriculum-subjects/manage/(:num)', 'Admin\CurriculumSubjectController::manage/$1', $curriculumManage);
+    $routes->get('curriculum-subjects/search'                        , 'Admin\CurriculumSubjectController::searchSubjects', $curriculumManage);
+    $routes->post('curriculum-subjects/add'                          , 'Admin\CurriculumSubjectController::addSubject', $curriculumManage);
+    $routes->post('curriculum-subjects/subject/(:num)/remove'        , 'Admin\CurriculumSubjectController::removeSubject/$1', $curriculumManage);
+    $routes->post('curriculum-subjects/subject/(:num)/classification', 'Admin\CurriculumSubjectController::updateClassification/$1', $curriculumManage);
 
     // colleges (dean-headed)
-    $routes->get('colleges'                        , 'Admin\CollegeController::index');
-    $routes->post('colleges/store'                 , 'Admin\CollegeController::store');
-    $routes->get('colleges/(:num)'                 , 'Admin\CollegeController::show/$1');
-    $routes->post('colleges/(:num)/update'         , 'Admin\CollegeController::update/$1');
-    $routes->post('colleges/(:num)/departments'    , 'Admin\CollegeController::storeSubDepartment/$1');
-    $routes->post('colleges/store-dean/(:num)'     , 'Admin\CollegeController::storeDean/$1');
-    $routes->post('colleges/(:num)/dean/(:num)/remove', 'Admin\CollegeController::removeDean/$1/$2');
-    $routes->post('colleges/(:num)/delete'         , 'Admin\CollegeController::delete/$1');
+    $routes->get('colleges'                        , 'Admin\CollegeController::index', $orgManage);
+    $routes->post('colleges/store'                 , 'Admin\CollegeController::store', $orgManage);
+    $routes->get('colleges/(:num)'                 , 'Admin\CollegeController::show/$1', $orgManage);
+    $routes->post('colleges/(:num)/update'         , 'Admin\CollegeController::update/$1', $orgManage);
+    $routes->post('colleges/(:num)/departments'    , 'Admin\CollegeController::storeSubDepartment/$1', $orgManage);
+    $routes->post('colleges/store-dean/(:num)'     , 'Admin\CollegeController::storeDean/$1', $orgManage);
+    $routes->post('colleges/(:num)/dean/(:num)/remove', 'Admin\CollegeController::removeDean/$1/$2', $orgManage);
+    $routes->post('colleges/(:num)/delete'         , 'Admin\CollegeController::delete/$1', $orgManage);
 
     // departments (chairperson-headed, nested under a college)
-    $routes->get('departments/(:num)'              , 'Admin\DepartmentController::show/$1');
-    $routes->post('departments/(:num)/update'      , 'Admin\DepartmentController::update/$1');
-    $routes->post('departments/(:num)/store-chair' , 'Admin\DepartmentController::storeChair/$1');
-    $routes->post('departments/(:num)/chair/(:num)/remove', 'Admin\DepartmentController::removeChair/$1/$2');
-    $routes->post('departments/(:num)/transfer/preview', 'Admin\DepartmentController::transferPreview/$1');
-    $routes->post('departments/(:num)/transfer'    , 'Admin\DepartmentController::transfer/$1');
-    $routes->post('departments/(:num)/programs'    , 'Admin\DepartmentController::addProgram/$1');
-    $routes->post('departments/(:num)/toggle-status', 'Admin\DepartmentController::toggleStatus/$1');
-    $routes->post('departments/(:num)/delete'      , 'Admin\DepartmentController::delete/$1');
+    $routes->get('departments/(:num)'              , 'Admin\DepartmentController::show/$1', $orgManage);
+    $routes->post('departments/(:num)/update'      , 'Admin\DepartmentController::update/$1', $orgManage);
+    $routes->post('departments/(:num)/store-chair' , 'Admin\DepartmentController::storeChair/$1', $orgManage);
+    $routes->post('departments/(:num)/chair/(:num)/remove', 'Admin\DepartmentController::removeChair/$1/$2', $orgManage);
+    $routes->post('departments/(:num)/transfer/preview', 'Admin\DepartmentController::transferPreview/$1', $orgManage);
+    $routes->post('departments/(:num)/transfer'    , 'Admin\DepartmentController::transfer/$1', $orgManage);
+    $routes->post('departments/(:num)/programs'    , 'Admin\DepartmentController::addProgram/$1', $orgManage);
+    $routes->post('departments/(:num)/toggle-status', 'Admin\DepartmentController::toggleStatus/$1', $orgManage);
+    $routes->post('departments/(:num)/delete'      , 'Admin\DepartmentController::delete/$1', $orgManage);
 
     // faculty members (teaching staff) within a department
-    $routes->post('departments/(:num)/faculty'                       , 'Admin\DepartmentController::addFaculty/$1');
-    $routes->post('departments/(:num)/faculty/(:num)/update'         , 'Admin\DepartmentController::updateFaculty/$1/$2');
-    $routes->post('departments/(:num)/faculty/(:num)/toggle-status'  , 'Admin\DepartmentController::toggleFacultyStatus/$1/$2');
-    $routes->post('departments/(:num)/faculty/(:num)/delete'         , 'Admin\DepartmentController::deleteFaculty/$1/$2');
+    $routes->post('departments/(:num)/faculty'                       , 'Admin\DepartmentController::addFaculty/$1', $orgManage);
+    $routes->post('departments/(:num)/faculty/(:num)/update'         , 'Admin\DepartmentController::updateFaculty/$1/$2', $orgManage);
+    $routes->post('departments/(:num)/faculty/(:num)/toggle-status'  , 'Admin\DepartmentController::toggleFacultyStatus/$1/$2', $orgManage);
+    $routes->post('departments/(:num)/faculty/(:num)/delete'         , 'Admin\DepartmentController::deleteFaculty/$1/$2', $orgManage);
 
     // faculty <-> department affiliations (many-to-many; a faculty member may
     // be affiliated with departments beyond their primary/home one)
-    $routes->post('departments/(:num)/faculty/(:num)/affiliations/add'         , 'Admin\DepartmentController::addAffiliation/$1/$2');
-    $routes->post('departments/(:num)/faculty/(:num)/affiliations/remove'      , 'Admin\DepartmentController::removeAffiliation/$1/$2');
-    $routes->post('departments/(:num)/faculty/(:num)/affiliations/set-primary' , 'Admin\DepartmentController::setPrimaryAffiliation/$1/$2');
+    $routes->post('departments/(:num)/faculty/(:num)/affiliations/add'         , 'Admin\DepartmentController::addAffiliation/$1/$2', $orgManage);
+    $routes->post('departments/(:num)/faculty/(:num)/affiliations/remove'      , 'Admin\DepartmentController::removeAffiliation/$1/$2', $orgManage);
+    $routes->post('departments/(:num)/faculty/(:num)/affiliations/set-primary' , 'Admin\DepartmentController::setPrimaryAffiliation/$1/$2', $orgManage);
 
     // --- Aliases for old pre-rename URLs (bookmarked/scripted admin workflows) ---
     //
@@ -182,70 +203,75 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
     // show/update/delete action must be updated to /admin/colleges/{id}
     // — every other old path (index/store/sub-departments/store-dean/
     // dean-remove) has no such collision and is aliased below.
-    $routes->get('departments'                        , 'Admin\CollegeController::index');
-    $routes->post('departments/store'                 , 'Admin\CollegeController::store');
-    $routes->post('departments/(:num)/sub-departments', 'Admin\CollegeController::storeSubDepartment/$1');
-    $routes->post('departments/store-dean/(:num)'     , 'Admin\CollegeController::storeDean/$1');
-    $routes->post('departments/(:num)/dean/(:num)/remove', 'Admin\CollegeController::removeDean/$1/$2');
+    $routes->get('departments'                        , 'Admin\CollegeController::index', $orgManage);
+    $routes->post('departments/store'                 , 'Admin\CollegeController::store', $orgManage);
+    $routes->post('departments/(:num)/sub-departments', 'Admin\CollegeController::storeSubDepartment/$1', $orgManage);
+    $routes->post('departments/store-dean/(:num)'     , 'Admin\CollegeController::storeDean/$1', $orgManage);
+    $routes->post('departments/(:num)/dean/(:num)/remove', 'Admin\CollegeController::removeDean/$1/$2', $orgManage);
 
     // old "sub-departments" meant today's "departments"
-    $routes->get('sub-departments/(:num)'              , 'Admin\DepartmentController::show/$1');
-    $routes->post('sub-departments/(:num)/update'      , 'Admin\DepartmentController::update/$1');
-    $routes->post('sub-departments/(:num)/store-chair' , 'Admin\DepartmentController::storeChair/$1');
-    $routes->post('sub-departments/(:num)/chair/(:num)/remove', 'Admin\DepartmentController::removeChair/$1/$2');
-    $routes->post('sub-departments/(:num)/transfer/preview', 'Admin\DepartmentController::transferPreview/$1');
-    $routes->post('sub-departments/(:num)/transfer'    , 'Admin\DepartmentController::transfer/$1');
-    $routes->post('sub-departments/(:num)/programs'    , 'Admin\DepartmentController::addProgram/$1');
-    $routes->post('sub-departments/(:num)/toggle-status', 'Admin\DepartmentController::toggleStatus/$1');
-    $routes->post('sub-departments/(:num)/delete'      , 'Admin\DepartmentController::delete/$1');
+    $routes->get('sub-departments/(:num)'              , 'Admin\DepartmentController::show/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/update'      , 'Admin\DepartmentController::update/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/store-chair' , 'Admin\DepartmentController::storeChair/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/chair/(:num)/remove', 'Admin\DepartmentController::removeChair/$1/$2', $orgManage);
+    $routes->post('sub-departments/(:num)/transfer/preview', 'Admin\DepartmentController::transferPreview/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/transfer'    , 'Admin\DepartmentController::transfer/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/programs'    , 'Admin\DepartmentController::addProgram/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/toggle-status', 'Admin\DepartmentController::toggleStatus/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/delete'      , 'Admin\DepartmentController::delete/$1', $orgManage);
 
-    $routes->post('sub-departments/(:num)/faculty'                       , 'Admin\DepartmentController::addFaculty/$1');
-    $routes->post('sub-departments/(:num)/faculty/(:num)/update'         , 'Admin\DepartmentController::updateFaculty/$1/$2');
-    $routes->post('sub-departments/(:num)/faculty/(:num)/toggle-status'  , 'Admin\DepartmentController::toggleFacultyStatus/$1/$2');
-    $routes->post('sub-departments/(:num)/faculty/(:num)/delete'         , 'Admin\DepartmentController::deleteFaculty/$1/$2');
+    $routes->post('sub-departments/(:num)/faculty'                       , 'Admin\DepartmentController::addFaculty/$1', $orgManage);
+    $routes->post('sub-departments/(:num)/faculty/(:num)/update'         , 'Admin\DepartmentController::updateFaculty/$1/$2', $orgManage);
+    $routes->post('sub-departments/(:num)/faculty/(:num)/toggle-status'  , 'Admin\DepartmentController::toggleFacultyStatus/$1/$2', $orgManage);
+    $routes->post('sub-departments/(:num)/faculty/(:num)/delete'         , 'Admin\DepartmentController::deleteFaculty/$1/$2', $orgManage);
 
-    $routes->post('sub-departments/(:num)/faculty/(:num)/affiliations/add'         , 'Admin\DepartmentController::addAffiliation/$1/$2');
-    $routes->post('sub-departments/(:num)/faculty/(:num)/affiliations/remove'      , 'Admin\DepartmentController::removeAffiliation/$1/$2');
-    $routes->post('sub-departments/(:num)/faculty/(:num)/affiliations/set-primary' , 'Admin\DepartmentController::setPrimaryAffiliation/$1/$2');
+    $routes->post('sub-departments/(:num)/faculty/(:num)/affiliations/add'         , 'Admin\DepartmentController::addAffiliation/$1/$2', $orgManage);
+    $routes->post('sub-departments/(:num)/faculty/(:num)/affiliations/remove'      , 'Admin\DepartmentController::removeAffiliation/$1/$2', $orgManage);
+    $routes->post('sub-departments/(:num)/faculty/(:num)/affiliations/set-primary' , 'Admin\DepartmentController::setPrimaryAffiliation/$1/$2', $orgManage);
 
     // rooms
-    $routes->get('rooms'                    , 'Admin\RoomController::index');
-    $routes->post('rooms/store'             , 'Admin\RoomController::store');
-    $routes->post('floors/store'            , 'Admin\RoomController::storeFloor');
-    $routes->post('floors/delete'           , 'Admin\RoomController::deleteFloor');
-    $routes->post('rooms/update/(:num)'     , 'Admin\RoomController::update/$1');
-    $routes->post('rooms/delete/(:num)'     , 'Admin\RoomController::delete/$1');
-    $routes->post('rooms/toggle-status/(:num)', 'Admin\RoomController::toggleStatus/$1');
+    $routes->get('rooms'                    , 'Admin\RoomController::index', $facilitiesManage);
+    $routes->post('rooms/store'             , 'Admin\RoomController::store', $facilitiesManage);
+    $routes->post('floors/store'            , 'Admin\RoomController::storeFloor', $facilitiesManage);
+    $routes->post('floors/delete'           , 'Admin\RoomController::deleteFloor', $facilitiesManage);
+    $routes->post('rooms/update/(:num)'     , 'Admin\RoomController::update/$1', $facilitiesManage);
+    $routes->post('rooms/delete/(:num)'     , 'Admin\RoomController::delete/$1', $facilitiesManage);
+    $routes->post('rooms/toggle-status/(:num)', 'Admin\RoomController::toggleStatus/$1', $facilitiesManage);
 
     // academic years
-    $routes->get('academic-years'                 , 'Admin\AcademicYearController::index');
-    $routes->post('academic-years/store'          , 'Admin\AcademicYearController::store');
-    $routes->post('academic-years/set-active/(:num)', 'Admin\AcademicYearController::setActive/$1');
-    $routes->post('academic-years/sync-active'    , 'Admin\AcademicYearController::syncActive');
-    $routes->post('academic-years/(:num)/window'  , 'Admin\AcademicYearController::updateWindow/$1');
-    $routes->get('academic-years/rollover'        , 'Admin\AcademicYearController::rolloverReadiness');
-    $routes->post('academic-years/rollover'       , 'Admin\AcademicYearController::rollover');
+    $routes->get('academic-years'                 , 'Admin\AcademicYearController::index', $academicYears);
+    $routes->post('academic-years/store'          , 'Admin\AcademicYearController::store', $academicYears);
+    $routes->post('academic-years/set-active/(:num)', 'Admin\AcademicYearController::setActive/$1', $academicYears);
+    $routes->post('academic-years/sync-active'    , 'Admin\AcademicYearController::syncActive', $academicYears);
+    $routes->post('academic-years/(:num)/window'  , 'Admin\AcademicYearController::updateWindow/$1', $academicYears);
+    $routes->get('academic-years/rollover'        , 'Admin\AcademicYearController::rolloverReadiness', $academicYears);
+    $routes->post('academic-years/rollover'       , 'Admin\AcademicYearController::rollover', $academicYears);
 
     // user accounts
-    $routes->get('users'                       , 'Admin\UserController::index');
-    $routes->post('users/store'                , 'Admin\UserController::store');
-    $routes->post('users/update/(:num)'        , 'Admin\UserController::update/$1');
-    $routes->post('users/reset-password/(:num)', 'Admin\UserController::resetPassword/$1');
-    $routes->post('users/activate/(:num)'      , 'Admin\UserController::activate/$1');
-    $routes->post('users/deactivate/(:num)'    , 'Admin\UserController::deactivate/$1');
-    $routes->post('users/sync-enrollment/(:num)', 'Admin\UserController::syncEnrollment/$1');
+    $routes->get('users'                       , 'Admin\UserController::index', $usersRoster);
+    $routes->post('users/store'                , 'Admin\UserController::store', $usersCreate);
+    $routes->post('users/update/(:num)'        , 'Admin\UserController::update/$1', $usersEdit);
+    $routes->post('users/reset-password/(:num)', 'Admin\UserController::resetPassword/$1', $usersEdit);
+    $routes->post('users/activate/(:num)'      , 'Admin\UserController::activate/$1', $usersEdit);
+    $routes->post('users/deactivate/(:num)'    , 'Admin\UserController::deactivate/$1', $usersEdit);
+    $routes->post('users/sync-enrollment/(:num)', 'Admin\UserController::syncEnrollment/$1', $usersEdit);
+
+    // admin access panel — presets + per-user permission overrides
+    $routes->get('users/(:num)/access'               , 'Admin\UserController::access/$1', $manageAdmins);
+    $routes->post('users/(:num)/access/apply-preset' , 'Admin\UserController::applyPreset/$1', $manageAdmins);
+    $routes->post('users/(:num)/access/update'       , 'Admin\UserController::updateAccess/$1', $manageAdmins);
 
     // roles / permissions overview
     $routes->get('roles', 'Admin\RoleController::index');
 
     // academic scheduling rules (unit->hour conversion, workload caps)
-    $routes->get('academic-settings'        , 'Admin\AcademicSettingsController::index');
-    $routes->post('academic-settings/update', 'Admin\AcademicSettingsController::update');
+    $routes->get('academic-settings'        , 'Admin\AcademicSettingsController::index', $academicSettings);
+    $routes->post('academic-settings/update', 'Admin\AcademicSettingsController::update', $academicSettings);
 
     // branding (institution favicon; default is the Akademus logo)
-    $routes->get('branding', 'Admin\BrandingController::index');
-    $routes->post('branding/favicon', 'Admin\BrandingController::uploadFavicon');
-    $routes->post('branding/favicon/reset', 'Admin\BrandingController::resetFavicon');
+    $routes->get('branding', 'Admin\BrandingController::index', $branding);
+    $routes->post('branding/favicon', 'Admin\BrandingController::uploadFavicon', $branding);
+    $routes->post('branding/favicon/reset', 'Admin\BrandingController::resetFavicon', $branding);
 
     // student records (shared with the registrar — see $studentRecordRoutes)
     $studentRecordRoutes($routes);
@@ -254,9 +280,9 @@ $routes->group('admin', ['filter' => 'group:admin,superadmin'], function ($route
     $tuitionRateRoutes($routes);
 
     // grading scale (numeric GWA / percentage / letter — one active at a time)
-    $routes->get('grading-scales'               , 'Admin\GradingScaleController::index');
-    $routes->post('grading-scales/store'        , 'Admin\GradingScaleController::store');
-    $routes->post('grading-scales/set-active/(:num)', 'Admin\GradingScaleController::setActive/$1');
+    $routes->get('grading-scales'               , 'Admin\GradingScaleController::index', $gradingScales);
+    $routes->post('grading-scales/store'        , 'Admin\GradingScaleController::store', $gradingScales);
+    $routes->post('grading-scales/set-active/(:num)', 'Admin\GradingScaleController::setActive/$1', $gradingScales);
 
     // notifications (shared controller, scoped by auth()->id())
     $routes->get('notifications', 'NotificationController::index');

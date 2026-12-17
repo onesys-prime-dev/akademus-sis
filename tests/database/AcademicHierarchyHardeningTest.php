@@ -86,7 +86,11 @@ final class AcademicHierarchyHardeningTest extends CIUnitTestCase
     private function actingAsAdmin(): int
     {
         $id = $this->newAdminUser();
-        $this->actingAs(auth()->getProvider()->findById($id));
+        // The admin matrix now grants only admin.access — the routes this
+        // class exercises need org-structure.manage and programs.manage.
+        $admin = auth()->getProvider()->findById($id);
+        $admin->syncPermissions('admin.access', 'org-structure.manage', 'programs.manage');
+        $this->actingAs($admin);
 
         return $id;
     }

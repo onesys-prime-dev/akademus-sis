@@ -30,7 +30,11 @@ final class AcademicSettingsEnlistmentModeTest extends CIUnitTestCase
     {
         $this->seedUsers($this->adminId);
         db_connect()->table('auth_groups_users')->insert(['user_id' => $this->adminId, 'group' => 'admin', 'created_at' => date('Y-m-d H:i:s')]);
-        $this->actingAs(auth()->getProvider()->findById($this->adminId));
+        // The admin matrix now grants only admin.access — the settings
+        // route exercised here needs academic-settings.manage.
+        $admin = auth()->getProvider()->findById($this->adminId);
+        $admin->syncPermissions('admin.access', 'academic-settings.manage');
+        $this->actingAs($admin);
     }
 
     private function postAs(string $url, array $data = [])

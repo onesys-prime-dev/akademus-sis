@@ -59,7 +59,11 @@ final class CanonicalCollegeDepartmentRoutesTest extends CIUnitTestCase
         $id = ++self::$seq;
         $this->seedUsers($id);
         db_connect()->table('auth_groups_users')->insert(['user_id' => $id, 'group' => 'admin', 'created_at' => date('Y-m-d H:i:s')]);
-        $this->actingAs(auth()->getProvider()->findById($id));
+        // The admin matrix now grants only admin.access — the colleges/
+        // departments routes this class exercises need org-structure.manage.
+        $admin = auth()->getProvider()->findById($id);
+        $admin->syncPermissions('admin.access', 'org-structure.manage');
+        $this->actingAs($admin);
 
         return $id;
     }

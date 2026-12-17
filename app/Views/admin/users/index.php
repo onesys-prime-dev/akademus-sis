@@ -153,6 +153,15 @@
                         </button>
                     </form>
                 <?php endif ?>
+
+                <?php if ($u['group'] === 'admin' && (int) $u['id'] !== (int) auth()->id() && $canManageAdmins): ?>
+                    <a href="<?= site_url('admin/users/' . $u['id'] . '/access') ?>" class="ac-icon-btn"
+                       style="display:inline-flex; align-items:center; text-decoration:none;"
+                       title="Access — admin presets and per-permission overrides"
+                       aria-label="Manage access for <?= esc($u['username']) ?>">
+                        <span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
+                    </a>
+                <?php endif ?>
             </div>
 
         </div>
@@ -227,7 +236,9 @@
                             <option value="chairperson" <?= old('role') === 'chairperson' ? 'selected' : '' ?>>Chairperson</option>
                             <option value="registrar" <?= old('role') === 'registrar' ? 'selected' : '' ?>>Registrar</option>
                             <option value="student" <?= old('role') === 'student' ? 'selected' : '' ?>>Student</option>
-                            <option value="admin" <?= old('role') === 'admin' ? 'selected' : '' ?>>Admin</option>
+                            <?php if ($canManageAdmins): ?>
+                                <option value="admin" <?= old('role') === 'admin' ? 'selected' : '' ?>>Admin</option>
+                            <?php endif ?>
                         </select>
                     </div>
                     <div class="ac-field" id="acDeptField">
@@ -239,6 +250,18 @@
                         </select>
                     </div>
                 </div>
+
+                <?php if ($canManageAdmins && $adminPresets !== []): ?>
+                    <div class="ac-field" id="acAdminPresetField" style="display:none;">
+                        <label>Admin Access Preset</label>
+                        <select name="admin_preset" id="acAdminPresetSelect" class="ac-input">
+                            <?php foreach ($adminPresets as $slug => $preset): ?>
+                                <option value="<?= esc($slug, 'attr') ?>" <?= old('admin_preset', 'full-administrator') === $slug ? 'selected' : '' ?>><?= esc($preset['label']) ?></option>
+                            <?php endforeach ?>
+                        </select>
+                        <p style="font-size:11.5px; color:var(--color-text-secondary); margin-top:4px;">Starting permission set. Individual permissions can be fine-tuned afterward from the account's Access panel.</p>
+                    </div>
+                <?php endif ?>
 
                 <div class="ac-field" id="acChairDeptField" style="display:none;">
                     <label>Department to chair</label>
@@ -376,7 +399,9 @@
                             <option value="dean">Dean</option>
                             <option value="registrar">Registrar</option>
                             <option value="student">Student</option>
-                            <option value="admin">Admin</option>
+                            <?php if ($canManageAdmins): ?>
+                                <option value="admin">Admin</option>
+                            <?php endif ?>
                         </select>
                     </div>
                     <div class="ac-field" id="acEditDeptField">
@@ -388,6 +413,18 @@
                         </select>
                     </div>
                 </div>
+
+                <?php if ($canManageAdmins && $adminPresets !== []): ?>
+                    <div class="ac-field" id="acEditAdminPresetField" style="display:none;">
+                        <label>Admin Access Preset</label>
+                        <select name="admin_preset" id="acEditAdminPresetSelect" class="ac-input">
+                            <?php foreach ($adminPresets as $slug => $preset): ?>
+                                <option value="<?= esc($slug, 'attr') ?>"><?= esc($preset['label']) ?></option>
+                            <?php endforeach ?>
+                        </select>
+                        <p style="font-size:11.5px; color:var(--color-text-secondary); margin-top:4px;">This account is being promoted to Admin. Pick its starting permission set — fine-tune individual permissions afterward from the account's Access panel.</p>
+                    </div>
+                <?php endif ?>
 
                 <div class="ac-field" id="acEditEmpStatusField" style="display:none;">
                     <label>Employment Status</label>
@@ -667,6 +704,8 @@
         document.getElementById('acSectionHint').style.display = role === 'student' ? 'block' : 'none';
         document.getElementById('acPersonalRow').style.display = role === 'student' ? 'block' : 'none';
         document.getElementById('acEmpStatusField').style.display = role === 'faculty' ? 'block' : 'none';
+        var createPresetField = document.getElementById('acAdminPresetField');
+        if (createPresetField) createPresetField.style.display = role === 'admin' ? 'block' : 'none';
         if (role === 'student') acCascadeSections('');
         if (role === 'chairperson') acCascadeChairDept();
     }
@@ -731,6 +770,9 @@
         document.getElementById('acEditSubtitle').textContent = 'ID #' + user.id;
         document.getElementById('acEditUsername').value = user.username;
         document.getElementById('acEditEmail').value = user.email;
+        // Lets acToggleEditDeptField show the admin-preset picker only when
+        // this is a promotion (admin chosen for a non-admin account).
+        document.getElementById('modalEditAccount').dataset.currentGroup = user.group;
 
         var isChair = user.group === 'chairperson';
         document.getElementById('acEditRoleRow').style.display = isChair ? 'none' : 'grid';
@@ -788,6 +830,11 @@
         document.getElementById('acEditSectionHint').style.display = role === 'student' ? 'block' : 'none';
         document.getElementById('acEditPersonalRow').style.display = role === 'student' ? 'block' : 'none';
         document.getElementById('acEditEmpStatusField').style.display = role === 'faculty' ? 'block' : 'none';
+        var editPresetField = document.getElementById('acEditAdminPresetField');
+        if (editPresetField) {
+            var currentGroup = document.getElementById('modalEditAccount').dataset.currentGroup || '';
+            editPresetField.style.display = (role === 'admin' && currentGroup !== 'admin') ? 'block' : 'none';
+        }
         if (role === 'student') acCascadeSections('Edit', preselect);
     }
 

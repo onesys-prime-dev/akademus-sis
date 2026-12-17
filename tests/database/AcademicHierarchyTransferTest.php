@@ -68,7 +68,11 @@ final class AcademicHierarchyTransferTest extends CIUnitTestCase
 
     private function actingAsAdmin(): void
     {
-        $this->actingAs(auth()->getProvider()->findById($this->newAdminUser()));
+        // The admin matrix now grants only admin.access — the transfer
+        // routes exercised here need org-structure.manage.
+        $admin = auth()->getProvider()->findById($this->newAdminUser());
+        $admin->syncPermissions('admin.access', 'org-structure.manage');
+        $this->actingAs($admin);
     }
 
     private function postAs(string $url, array $data)

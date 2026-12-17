@@ -119,20 +119,31 @@ class UserController extends BaseController
             ($activeTerm !== null || $assignedSectionIds !== []) ? $sectionModel->findAll() : []
         );
 
+        $canManageAdmins = (bool) auth()->user()->can('users.manage-admins');
+        $adminPresets    = [];
+
+        if ($canManageAdmins) {
+            foreach (config('AuthGroups')->presets['admin'] ?? [] as $slug => $preset) {
+                $adminPresets[$slug] = ['label' => $preset['label']];
+            }
+        }
+
         return view('admin/users/index', [
-            'pageTitle'      => 'User Accounts',
-            'activeAdmin'    => 'users',
-            'users'          => $users,
-            'roleFilter'     => $roleFilter,
-            'search'         => $search,
-            'roles'          => self::ROLES,
-            'departments'    => $this->collegeModel->findAll(),
-            'subDepartments' => $subDepartments,
-            'sections'       => $sections,
-            'page'           => $page,
-            'totalPages'     => $totalPages,
-            'totalUsers'     => $totalUsers,
-            'perPage'        => $perPage,
+            'pageTitle'       => 'User Accounts',
+            'activeAdmin'     => 'users',
+            'users'           => $users,
+            'roleFilter'      => $roleFilter,
+            'search'          => $search,
+            'roles'           => self::ROLES,
+            'departments'     => $this->collegeModel->findAll(),
+            'subDepartments'  => $subDepartments,
+            'sections'        => $sections,
+            'page'            => $page,
+            'totalPages'      => $totalPages,
+            'totalUsers'      => $totalUsers,
+            'perPage'         => $perPage,
+            'canManageAdmins' => $canManageAdmins,
+            'adminPresets'    => $adminPresets,
         ]);
     }
 
@@ -158,6 +169,29 @@ class UserController extends BaseController
         $username     = $this->request->getPost('username');
         $email        = $this->request->getPost('email');
         $role         = $this->request->getPost('role');
+
+        // Creating an admin/superadmin account is admin-managing territory:
+        // users.manage-admins is required on top of users.create. A new
+        // admin's capability comes from a preset (the admin group matrix now
+        // grants only admin.access), so the preset is resolved up front too —
+        // a bad one must not leave a half-created admin with nothing.
+        if (in_array($role, ['admin', 'superadmin'], true) && ! auth()->user()->can('users.manage-admins')) {
+            return $this->denyAccess();
+        }
+
+        $adminPreset = null;
+
+        if ($role === 'admin') {
+            $adminPreset = $this->requestedAdminPreset();
+
+            if ($adminPreset === null) {
+                return redirect()
+                    ->back()
+                    ->withInput()
+                    ->with('errors', ['admin_preset' => 'Choose an access preset for the new admin account.']);
+            }
+        }
+
         $departmentId = in_array($role, ['admin', 'registrar'], true) ? null : $this->request->getPost('department_id');
 
         // The minimum student->cohort link (block enrollment reads this
@@ -202,6 +236,10 @@ class UserController extends BaseController
         $users->save($user);
         $user = $users->findById($users->getInsertID());
         $user->addGroup($role);
+
+        if ($adminPreset !== null) {
+            $this->syncAdminPreset($user, $adminPreset, []);
+        }
 
         $employmentStatus = $role === 'faculty' ? ($this->request->getPost('employment_status') ?: null) : null;
 
@@ -446,6 +484,35 @@ class UserController extends BaseController
         $username = $this->request->getPost('username');
         $email    = $this->request->getPost('email');
 
+        $rawRole      = $this->request->getPost('role');
+        $role         = $isChair ? null : (is_string($rawRole) ? $rawRole : '');
+        $beforeGroups = $user->getGroups() ?? [];
+
+        // Editing, or changing the role of, an admin/superadmin account is
+        // admin-managing territory: users.manage-admins on top of users.edit.
+        // Editing any other group only needs the base users.edit.
+        if ($role !== null
+            && (in_array($role, ['admin', 'superadmin'], true) || array_intersect($beforeGroups, ['admin', 'superadmin']) !== [])
+            && ! auth()->user()->can('users.manage-admins')) {
+            return $this->denyAccess();
+        }
+
+        // Promoting into the admin group lands the account with zero real
+        // capability if the preset step is skipped (the admin matrix now
+        // grants only admin.access) — same picker + cap as creation.
+        $adminPreset = null;
+
+        if ($role === 'admin' && $beforeGroups !== ['admin']) {
+            $adminPreset = $this->requestedAdminPreset();
+
+            if ($adminPreset === null) {
+                return redirect()
+                    ->back()
+                    ->withInput()
+                    ->with('errors', ['admin_preset' => 'Choose an access preset for the promoted admin account.']);
+            }
+        }
+
         $emailTaken = db_connect()->table('auth_identities')
             ->where('type', 'email_password')
             ->where('secret', $email)
@@ -491,7 +558,6 @@ class UserController extends BaseController
         }
 
         if (! $isChair) {
-            $role         = $this->request->getPost('role');
             $departmentId = in_array($role, ['admin', 'registrar'], true) ? null : $this->request->getPost('department_id');
             $sectionId    = $role === 'student' ? $this->request->getPost('section_id') ?: null : null;
 
@@ -502,7 +568,6 @@ class UserController extends BaseController
                     ->with('errors', ['section_id' => 'That section does not exist.']);
             }
 
-            $beforeGroups = $user->getGroups() ?? [];
             $user->syncGroups($role);
 
             if ($beforeGroups !== [$role]) {
@@ -516,6 +581,10 @@ class UserController extends BaseController
                     (int) auth()->id(),
                     'admin'
                 );
+            }
+
+            if ($adminPreset !== null) {
+                $this->syncAdminPreset($user, $adminPreset, $user->getPermissions() ?? []);
             }
 
             $beforeAssignment = db_connect()->table('users')
@@ -721,5 +790,285 @@ class UserController extends BaseController
         return redirect()
             ->to('/admin/users')
             ->with('message', 'Account deactivated.');
+    }
+
+    /**
+     * ------------------------------------------------------------------
+     * Admin access panel (presets + per-user permission overrides)
+     * ------------------------------------------------------------------
+     */
+
+    /**
+     * Permission keys the access panel manages for an admin account: the
+     * union of every admin preset's list (insertion-ordered). The trimmed
+     * admin group matrix grants none of these by default — they live on
+     * the account itself via Shield's per-user permissions.
+     *
+     * @return list<string>
+     */
+    private function adminPermissionCatalog(): array
+    {
+        $keys = [];
+
+        foreach (config('AuthGroups')->presets['admin'] ?? [] as $preset) {
+            foreach ($preset['permissions'] as $permission) {
+                $keys[$permission] = true;
+            }
+        }
+
+        return array_keys($keys);
+    }
+
+    /**
+     * The admin catalog filtered to what the acting account itself holds.
+     * Every grantable list (panel checkboxes, preset application, creation,
+     * promotion) is capped to this — no account can hand out, or enable
+     * for another account, a permission it doesn't already hold itself.
+     * `can()` consults the group matrix too, so a superadmin's wildcards
+     * pass everything.
+     *
+     * @return list<string>
+     */
+    private function grantablePermissions(): array
+    {
+        $actor = auth()->user();
+
+        return array_values(array_filter(
+            $this->adminPermissionCatalog(),
+            static fn (string $permission): bool => $actor->can($permission)
+        ));
+    }
+
+    /**
+     * @param array{label: string, permissions: list<string>} $preset
+     *
+     * @return list<string>
+     */
+    private function cappedPresetPermissions(array $preset): array
+    {
+        $actor = auth()->user();
+
+        return array_values(array_filter(
+            $preset['permissions'],
+            static fn (string $permission): bool => $actor->can($permission)
+        ));
+    }
+
+    /**
+     * Resolves the `admin_preset` form field (defaulting to
+     * full-administrator when absent, matching the picker's own default)
+     * to its slug + config definition; null when the submitted slug isn't
+     * a defined admin preset.
+     *
+     * @return array{slug: string, preset: array{label: string, permissions: list<string>}}|null
+     */
+    private function requestedAdminPreset(): ?array
+    {
+        $raw     = $this->request->getPost('admin_preset');
+        $slug    = is_string($raw) ? trim($raw) : '';
+        $presets = config('AuthGroups')->presets['admin'] ?? [];
+
+        if ($slug === '') {
+            $slug = 'full-administrator';
+        }
+
+        return isset($presets[$slug]) ? ['slug' => $slug, 'preset' => $presets[$slug]] : null;
+    }
+
+    /**
+     * Applies a resolved admin preset to the user — capped to what the
+     * acting account holds — via syncPermissions(), and records the
+     * user.access_changed audit entry. One code path shared by creation
+     * (store), promotion (update), and the panel's apply-preset action.
+     *
+     * @param array{slug: string, preset: array{label: string, permissions: list<string>}} $presetInfo
+     * @param list<string>                                                                   $before
+     */
+    private function syncAdminPreset(User $user, array $presetInfo, array $before): void
+    {
+        $permissions = $this->cappedPresetPermissions($presetInfo['preset']);
+
+        $user->syncPermissions(...$permissions);
+
+        (new AuditLogModel())->record(
+            'user.access_changed',
+            'user',
+            $user->id,
+            ['permissions' => $before],
+            ['permissions' => $permissions, 'preset' => $presetInfo['slug']],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+    }
+
+    /**
+     * Resolves the panel's target, enforcing its scope rules. The panel
+     * only means something for an account whose ONLY group is admin: a
+     * superadmin's access comes from the untouched group-matrix wildcards
+     * (the grid would show an all-unchecked lie), and any other group has
+     * no defined meaning for these keys. Self-edit is blocked too — an
+     * account could otherwise strip its own users.manage-admins and lock
+     * itself out of the panel with no way back short of a superadmin.
+     *
+     * @return User|\CodeIgniter\HTTP\ResponseInterface
+     */
+    private function accessPanelTarget($id)
+    {
+        if ((int) $id === (int) auth()->id()) {
+            return $this->denyAccess();
+        }
+
+        $user = auth()->getProvider()->findById($id);
+
+        if ($user === null) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        if ($user->getGroups() !== ['admin']) {
+            return $this->denyAccess();
+        }
+
+        return $user;
+    }
+
+    /**
+     * @return \CodeIgniter\HTTP\ResponseInterface
+     */
+    private function denyAccess()
+    {
+        return $this->response->setStatusCode(403)->setBody('Forbidden');
+    }
+
+    /**
+     * Access panel for an admin-group account: preset picker plus a
+     * checkbox per permission key, checked from the account's current
+     * per-user permissions. The offered list never includes a permission
+     * the acting account doesn't itself hold (see grantablePermissions()).
+     */
+    public function access($id)
+    {
+        $user = $this->accessPanelTarget($id);
+
+        if (! $user instanceof User) {
+            return $user;
+        }
+
+        $current   = $user->getPermissions() ?? [];
+        $grantable = $this->grantablePermissions();
+        $labels    = config('AuthGroups')->permissions;
+
+        $permissions = [];
+
+        foreach ($grantable as $key) {
+            $permissions[] = [
+                'key'     => $key,
+                'label'   => $labels[$key] ?? $key,
+                'checked' => in_array($key, $current, true),
+            ];
+        }
+
+        $presets = [];
+
+        foreach (config('AuthGroups')->presets['admin'] ?? [] as $slug => $preset) {
+            $presets[$slug] = [
+                'label' => $preset['label'],
+                'count' => count($this->cappedPresetPermissions($preset)),
+            ];
+        }
+
+        return view('admin/users/access', [
+            'pageTitle'   => 'Admin Access — ' . $user->username,
+            'activeAdmin' => 'users',
+            'target'      => $user,
+            'presets'     => $presets,
+            'permissions' => $permissions,
+            // Held permissions the acting account cannot grant/toggle itself
+            // (e.g. granted by a superadmin) — shown read-only, never
+            // silently stripped by a save.
+            'unmanageable' => array_values(array_diff($current, $grantable)),
+            'labels'       => $labels,
+        ]);
+    }
+
+    /**
+     * Replaces the target admin account's per-user permissions with the
+     * chosen preset (capped to what the acting account holds).
+     */
+    public function applyPreset($id)
+    {
+        $user = $this->accessPanelTarget($id);
+
+        if (! $user instanceof User) {
+            return $user;
+        }
+
+        $raw     = $this->request->getPost('preset');
+        $slug    = is_string($raw) ? trim($raw) : '';
+        $presets = config('AuthGroups')->presets['admin'] ?? [];
+        $preset  = $presets[$slug] ?? null;
+
+        if ($preset === null) {
+            return redirect()
+                ->to('/admin/users/' . (int) $id . '/access')
+                ->with('errors', ['Pick a valid access preset to apply.']);
+        }
+
+        $this->syncAdminPreset($user, ['slug' => $slug, 'preset' => $preset], $user->getPermissions() ?? []);
+
+        return redirect()
+            ->to('/admin/users/' . (int) $id . '/access')
+            ->with('message', "{$user->username} now has the \"{$preset['label']}\" access preset.");
+    }
+
+    /**
+     * Applies the submitted checkbox list as a diff against the account's
+     * current per-user permissions — addPermission()/removePermission()
+     * only for what actually changed, never a blind full replace.
+     */
+    public function updateAccess($id)
+    {
+        $user = $this->accessPanelTarget($id);
+
+        if (! $user instanceof User) {
+            return $user;
+        }
+
+        $grantable = $this->grantablePermissions();
+
+        $submitted = array_values(array_intersect(
+            array_values(array_filter((array) $this->request->getPost('permissions'), 'is_string')),
+            $grantable
+        ));
+
+        $current = $user->getPermissions() ?? [];
+
+        // Removal is scoped to what the acting account can itself grant, so
+        // a save can never strip a permission it can't even see/toggle.
+        $toAdd    = array_values(array_diff($submitted, $current));
+        $toRemove = array_values(array_diff(array_intersect($current, $grantable), $submitted));
+
+        if ($toAdd !== []) {
+            $user->addPermission(...$toAdd);
+        }
+
+        if ($toRemove !== []) {
+            $user->removePermission(...$toRemove);
+        }
+
+        (new AuditLogModel())->record(
+            'user.access_changed',
+            'user',
+            $id,
+            ['permissions' => $current],
+            ['permissions' => $user->getPermissions() ?? []],
+            null,
+            (int) auth()->id(),
+            'admin'
+        );
+
+        return redirect()
+            ->to('/admin/users/' . (int) $id . '/access')
+            ->with('message', "{$user->username}'s access updated.");
     }
 }
