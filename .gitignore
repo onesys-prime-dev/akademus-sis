@@ -134,3 +134,6 @@ _modules/*
 /.worktrees/
 node_modules/
 promotional-video/tools/
+promotional-video/.qa_tmp/
+promotional-video/assets/
+promotional-video/akademus-sis-promo.mp4
