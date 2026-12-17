@@ -1,128 +1,70 @@
 import React from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 
-export const BRAND_BLUE = '#1e40af';
-export const BRAND_BG = '#f4f6fb';
+export const BRAND_BLUE = '#174ea6';
+const NAVY = '#0b1730';
+const WHITE = '#ffffff';
+const INK = '#17243a';
+const MUTED = '#6b7890';
+const EASE = [0.22, 1, 0.36, 1] as const;
 
-export const Caption: React.FC<{ eyebrow?: string; text: string }> = ({ eyebrow, text }) => (
-  <AbsoluteFill
-    style={{
-      justifyContent: 'flex-end',
-      alignItems: 'center',
-      paddingBottom: 72,
-      pointerEvents: 'none',
-    }}
-  >
-    <div
-      style={{
-        background: 'rgba(15, 23, 42, 0.82)',
-        color: 'white',
-        padding: '20px 40px',
-        borderRadius: 16,
-        maxWidth: 1400,
-        textAlign: 'center',
-        fontFamily: 'Arial, Helvetica, sans-serif',
-      }}
-    >
-      {eyebrow && (
-        <div style={{ fontSize: 18, letterSpacing: 2, textTransform: 'uppercase', color: '#93c5fd', marginBottom: 6 }}>
-          {eyebrow}
-        </div>
-      )}
-      <div style={{ fontSize: 32, fontWeight: 600, lineHeight: 1.3 }}>{text}</div>
-    </div>
-  </AbsoluteFill>
-);
+const Logo: React.FC<{width?: number; white?: boolean}> = ({width = 330, white=false}) => <Img src={staticFile('brand/akademus-logo-with-text.png')} style={{width, objectFit:'contain', filter:white?'brightness(0) invert(1)':undefined}} />;
 
-/**
- * Ken-Burns pan/zoom over a captured screenshot, focused on (focusX, focusY)
- * (0-1 fractions of image width/height) so a region we want kept off-screen
- * (e.g. a real name in a list) can be pushed outside the visible crop.
- */
-export const ScreenshotScene: React.FC<{
-  src: string;
-  focusX: number;
-  focusY: number;
-  zoomFrom?: number;
-  zoomTo?: number;
-  eyebrow?: string;
-  caption: string;
-}> = ({ src, focusX, focusY, zoomFrom = 1.1, zoomTo = 1.25, eyebrow, caption }) => {
-  const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
-  const scale = interpolate(frame, [0, durationInFrames], [zoomFrom, zoomTo]);
+export const Caption: React.FC<{eyebrow?: string; text: string}> = ({eyebrow, text}) => <div style={{marginTop:34, maxWidth:1230}}>
+  {eyebrow && <div style={{fontSize:20, fontWeight:750, letterSpacing:3, color:'#78aaff', textTransform:'uppercase', marginBottom:12}}>{eyebrow}</div>}
+  <div style={{fontSize:39, fontWeight:650, lineHeight:1.22, letterSpacing:-.6, color:WHITE}}>{text}</div>
+</div>;
 
-  return (
-    <AbsoluteFill style={{ background: BRAND_BG, overflow: 'hidden' }}>
-      <Img
-        src={src}
-        style={{
-          position: 'absolute',
-          width: 1920 * scale,
-          height: 1080 * scale,
-          left: -((1920 * scale - 1920) * focusX),
-          top: -((1080 * scale - 1080) * focusY),
-        }}
-      />
-      <Caption eyebrow={eyebrow} text={caption} />
-    </AbsoluteFill>
-  );
+const Panel: React.FC<{children: React.ReactNode; style?: React.CSSProperties}> = ({children, style}) => <div style={{background:WHITE,borderRadius:24,boxShadow:'0 28px 80px #0003', color:INK, overflow:'hidden', ...style}}>{children}</div>;
+const Header: React.FC<{title:string; sub?:string}> = ({title,sub}) => <div style={{padding:'28px 34px 20px',borderBottom:'1px solid #e8edf5'}}><div style={{fontSize:25,fontWeight:750}}>{title}</div>{sub&&<div style={{fontSize:16,color:MUTED,marginTop:6}}>{sub}</div>}</div>;
+const Row: React.FC<{label:string; detail?:string; right?:React.ReactNode}> = ({label,detail,right}) => <div style={{display:'flex',alignItems:'center',padding:'17px 28px',borderBottom:'1px solid #edf1f7',gap:14}}><div style={{flex:1}}><div style={{fontSize:18,fontWeight:650}}>{label}</div>{detail&&<div style={{fontSize:14,color:MUTED,marginTop:4}}>{detail}</div>}</div>{right}</div>;
+const Tag: React.FC<{children:React.ReactNode; color?:string}> = ({children,color=BRAND_BLUE}) => <span style={{fontSize:14,fontWeight:700,color,background:`${color}15`,padding:'8px 12px',borderRadius:999}}>{children}</span>;
+
+const RoleVisual: React.FC<{kind:string; progress:number}> = ({kind,progress}) => {
+  const frame=useCurrentFrame();
+  const title:Record<string,string>={admin:'Role access',registrar:'Enrollment overview',student:'Online enlistment',faculty:'Grade submission',chair:'Weekly schedule',dean:'Grade approvals',finance:'Student ledger',notifications:'Notifications'};
+  const reveal=(i:number)=>spring({frame:frame-i*7,fps:30,config:{damping:18,stiffness:115}});
+  const item=(i:number,child:React.ReactNode)=><div key={i} style={{opacity:reveal(i),transform:`translateY(${(1-reveal(i))*28}px)`}}>{child}</div>;
+  let content:React.ReactNode;
+  if(kind==='admin') content=<>{['Administrator','Registrar','Faculty','Student'].map((x,i)=>item(i,<Row label={x} detail={['System settings','Student records','Class lists and grades','Enlistment and clearance'][i]} right={<Tag>{i<2?'Enabled':'Enabled'}</Tag>} />))}<div style={{padding:24}}><Tag>Role permissions</Tag><div style={{display:'flex',gap:12,marginTop:16}}>{['Users','Grades','Finance','Branding'].map(x=><Tag key={x}>{x}</Tag>)}</div></div></>;
+  if(kind==='registrar') content=<><div style={{display:'flex',gap:14,padding:24}}>{[['Active students',1284],['For review',36],['Documents',18]].map((x,i)=>item(i,<div style={{background:'#f4f7fc',padding:20,borderRadius:16,minWidth:180}}><div style={{fontSize:14,color:MUTED}}>{x[0]}</div><div style={{fontSize:32,fontWeight:800,marginTop:7}}>{Math.round(Number(x[1])*progress).toLocaleString()}</div></div>))}</div>{['Enrollment records','Document requests','Clearance queue'].map((x,i)=>item(i+1,<Row label={x} right={<Tag>{['Updated','12 pending','In progress'][i]}</Tag>} />))}</>;
+  if(kind==='student') content=<><div style={{padding:26,display:'flex',justifyContent:'space-between'}}><div><div style={{fontSize:16,color:MUTED}}>Selected subjects</div><div style={{fontSize:30,fontWeight:800,marginTop:6}}>18 units</div></div><Tag>Enlistment draft</Tag></div>{['GEC 101 · Purposive Communication','IT 201 · Data Structures','MATH 110 · Discrete Mathematics'].map((x,i)=>item(i,<Row label={x} detail={['3 units · BSIT 1-A','3 units · BSIT 1-A','3 units · BSIT 1-A'][i]} right={<span style={{fontSize:21,color:'#16835d'}}>✓</span>} />))}<div style={{padding:24}}><div style={{fontSize:15,color:MUTED}}>Clearance progress</div><div style={{height:10,background:'#e7edf7',borderRadius:8,marginTop:10}}><div style={{height:10,width:`${Math.round(progress*78)}%`,background:BRAND_BLUE,borderRadius:8}} /></div></div></>;
+  if(kind==='faculty') content=<>{['GEC 101 · BSIT 1-A','IT 201 · BSIT 2-A','MATH 110 · BSCS 1-B'].map((x,i)=>item(i,<Row label={x} detail="Grade submission · Current term" right={<Tag color={i===0?'#16835d':BRAND_BLUE}>{i===0?'Submitted':'In progress'}</Tag>} />))}<div style={{padding:24,display:'flex',gap:12}}>{['Student','Midterm','Final'].map(x=><div style={{flex:1,padding:14,background:'#f4f7fc',borderRadius:12,fontSize:15,fontWeight:650}}>{x}</div>)}</div></>;
+  if(kind==='chair') content=<><div style={{display:'grid',gridTemplateColumns:'100px repeat(5,1fr)',padding:18,gap:8,fontSize:14,color:MUTED}}>{['','Mon','Tue','Wed','Thu','Fri'].map(x=><div style={{padding:8}}>{x}</div>)}{['8:00','10:00','1:00','3:00'].map((t,i)=><React.Fragment key={t}><div style={{padding:8}}>{t}</div>{[0,1,2,3,4].map((d)=><div style={{height:64,background:(d+i)%3===0?'#e8f0fe':'#f5f7fb',borderRadius:10,borderLeft:(d+i)%3===0?`4px solid ${BRAND_BLUE}`:'none'}}>{(d+i)%3===0&&<span style={{fontSize:12,padding:6,display:'block',color:BRAND_BLUE}}>GEC 101</span>}</div>)}</React.Fragment>)}</div><div style={{padding:'0 26px 25px'}}><Tag>Teaching load · Section schedule</Tag></div></>;
+  if(kind==='dean') content=<>{['GEC 101 · BSIT 1-A','IT 201 · BSIT 2-A','MATH 110 · BSCS 1-B'].map((x,i)=>item(i,<Row label={x} detail="Submitted by faculty · Awaiting review" right={<Tag color={i===0?'#c47a10':BRAND_BLUE}>{i===0?'Approved':'For review'}</Tag>} />))}<div style={{padding:24,display:'flex',justifyContent:'flex-end'}}><Tag>Review queue</Tag></div></>;
+  if(kind==='finance') content=<><div style={{padding:'24px 30px',background:'#f4f7fc',fontSize:15,color:MUTED}}>Student account · Generic demo record</div>{[['Tuition assessment','₱24,000'],['Laboratory fee','₱2,500'],['Payment received','− ₱10,000'],['Current balance','₱16,500']].map((x,i)=>item(i,<Row label={x[0]} right={<span style={{fontSize:19,fontWeight:700}}>{x[1]}</span>} />))}</>;
+  if(kind==='notifications') content=<>{['Enlistment window is now open','Grade submission deadline approaching','Clearance requirement updated'].map((x,i)=>item(i,<Row label={x} detail={['Student services · Today','Academic affairs · Today','Registrar · Yesterday'][i]} right={<span style={{width:10,height:10,borderRadius:20,background:BRAND_BLUE}} />} />))}<div style={{padding:26,display:'flex',alignItems:'center',gap:16}}><div style={{width:48,height:48,background:'#eaf1ff',borderRadius:14,display:'grid',placeItems:'center',color:BRAND_BLUE,fontWeight:800}}>A</div><div><div style={{fontWeight:700,fontSize:17}}>Institution branding</div><div style={{color:MUTED,fontSize:14,marginTop:4}}>Your school identity across the platform</div></div><div style={{marginLeft:'auto'}}><Tag>Configured</Tag></div></div></>;
+  return <Panel style={{width:900}}><div style={{height:12,background:BRAND_BLUE}}/><Header title={title[kind]||'Akademus SIS'} sub="Illustrative interface · Akademus SIS" />{content}</Panel>;
 };
 
-export const ClipScene: React.FC<{
-  src: string;
-  eyebrow?: string;
-  caption: string;
-  startFrom?: number;
-  /** Crop scale/focus, for pushing an unwanted region (e.g. a dialog) out of frame. */
-  scale?: number;
-  focusX?: number;
-  focusY?: number;
-}> = ({ src, eyebrow, caption, startFrom = 0, scale = 1, focusX = 0.5, focusY = 0.5 }) => {
-  return (
-    <AbsoluteFill style={{ background: BRAND_BG, overflow: 'hidden' }}>
-      <OffthreadVideo
-        src={src}
-        startFrom={startFrom}
-        style={{
-          position: 'absolute',
-          width: 1920 * scale,
-          height: 1080 * scale,
-          left: -((1920 * scale - 1920) * focusX),
-          top: -((1080 * scale - 1080) * focusY),
-          objectFit: 'cover',
-        }}
-      />
-      <Caption eyebrow={eyebrow} text={caption} />
-    </AbsoluteFill>
-  );
+export const MotionScene: React.FC<{kind:string; eyebrow:string; caption:string; title?:string; closing?:boolean}> = ({kind,eyebrow,caption,title,closing=false}) => {
+  const frame=useCurrentFrame(); const {durationInFrames}=useVideoConfig();
+  const enter=spring({frame,fps:30,config:{damping:20,stiffness:90}});
+  const exit=interpolate(frame,[durationInFrames-12,durationInFrames],[1,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  if(kind==='title'||closing) return <AbsoluteFill style={{background:'radial-gradient(ellipse at 70% 0%, #1c4c95 0%, #10264a 42%, #08152b 100%)',justifyContent:'center',alignItems:'center',fontFamily:'Arial, sans-serif',opacity:exit,color:WHITE}}>
+    <div style={{position:'absolute',width:800,height:800,border:'1px solid #ffffff18',borderRadius:500,transform:`scale(${.8+enter*.3})`,right:-130,top:-320}}/><div style={{position:'absolute',width:540,height:540,border:'1px solid #ffffff14',borderRadius:500,right:0,top:-190}}/>
+    <div style={{textAlign:'center',transform:`translateY(${(1-enter)*35}px)`,opacity:enter}}><Logo width={410} white/><div style={{fontSize:27,color:'#b8d2ff',marginTop:36,letterSpacing:1.5}}>{closing?'Everything your school runs on, in one place.':'One platform, built for the academic life of your institution.'}</div>{closing&&<div style={{marginTop:34,fontWeight:700,letterSpacing:2,fontSize:20,color:'#8eb6ff'}}>SEE IT FOR YOUR INSTITUTION TODAY</div>}</div>
+  </AbsoluteFill>;
+  const titleScene=kind==='problem';
+  if(titleScene) return <AbsoluteFill style={{background:'linear-gradient(135deg,#0b1730,#174ea6)',fontFamily:'Arial,sans-serif',color:WHITE,justifyContent:'center',padding:'0 140px',opacity:exit}}>
+    <div style={{fontSize:20,letterSpacing:3,color:'#8eb6ff',fontWeight:700}}>THE COST OF DISCONNECTED WORKFLOWS</div><div style={{fontSize:58,fontWeight:800,marginTop:16}}>Forms. Spreadsheets. Signatures.</div>
+    <div style={{display:'flex',alignItems:'center',gap:22,marginTop:70}}>{['Enrollment form','Spreadsheet','Approval'].map((x,i)=><div key={x} style={{transform:`translate(${(1-enter)*(-30+i*10)}px,${(1-enter)*45}px) rotate(${[-4,3,-2][i]}deg)`,opacity:enter,background:'#fff',color:INK,width:300,height:155,borderRadius:18,padding:22,boxShadow:'0 22px 60px #0003'}}><div style={{width:70,height:9,borderRadius:9,background:'#dce7fa'}}/><div style={{marginTop:18,fontSize:20,fontWeight:700}}>{x}</div><div style={{marginTop:14,height:7,width:'75%',background:'#e9eef6',borderRadius:8}}/><div style={{marginTop:10,height:7,width:'55%',background:'#e9eef6',borderRadius:8}}/></div>)}<div style={{fontSize:46,color:'#8eb6ff'}}>→</div><div style={{width:140,height:140,borderRadius:26,background:'#ffffff18',border:'1px solid #ffffff4a',display:'grid',placeItems:'center',transform:`scale(${enter})`}}><Logo width={112}/></div></div>
+    <Caption eyebrow="One school" text="Bring everyday academic work into one connected platform." />
+  </AbsoluteFill>;
+  const sceneProgress=interpolate(frame,[0,Math.min(70,durationInFrames)],[0,1],{extrapolateRight:'clamp'});
+  return <AbsoluteFill style={{background:`radial-gradient(ellipse at 78% 22%, #174ea633 0%, transparent 42%), linear-gradient(125deg,${NAVY},#102142)`,fontFamily:'Arial,sans-serif',padding:'92px 130px',opacity:exit}}>
+    <div style={{position:'absolute',right:130,top:90,opacity:.24}}><Logo width={205} white/></div>
+    <div style={{display:'flex',alignItems:'center',gap:14,marginBottom:35,opacity:enter,transform:`translateY(${(1-enter)*16}px)`}}><div style={{width:9,height:9,borderRadius:8,background:'#69a1ff'}}/><div style={{fontSize:18,color:'#abc4ec',letterSpacing:2.5,fontWeight:700,textTransform:'uppercase'}}>{eyebrow}</div></div>
+    <div style={{transform:`translateY(${(1-enter)*30}px) scale(${.97+enter*.03})`,opacity:enter}}><RoleVisual kind={kind} progress={sceneProgress}/></div>
+    <div style={{transform:`translateY(${(1-enter)*18}px)`,opacity:enter}}><Caption eyebrow="" text={caption}/></div>
+    <div style={{position:'absolute',bottom:0,left:0,width:`${Math.min(100,frame/durationInFrames*100)}%`,height:4,background:'#5d94f2'}}/>
+  </AbsoluteFill>;
 };
 
-export const CardScene: React.FC<{ title: string; subtitle: string }> = ({ title, subtitle }) => {
-  const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
-  const opacity = interpolate(frame, [0, 15, durationInFrames - 15, durationInFrames], [0, 1, 1, 0], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-  const translateY = interpolate(frame, [0, 20], [20, 0], { extrapolateRight: 'clamp' });
-
-  return (
-    <AbsoluteFill
-      style={{
-        background: `linear-gradient(135deg, #0f172a 0%, ${BRAND_BLUE} 100%)`,
-        justifyContent: 'center',
-        alignItems: 'center',
-        fontFamily: 'Arial, Helvetica, sans-serif',
-        color: 'white',
-        opacity,
-        transform: `translateY(${translateY}px)`,
-      }}
-    >
-      <div style={{ fontSize: 88, fontWeight: 800, letterSpacing: 1 }}>{title}</div>
-      <div style={{ fontSize: 34, marginTop: 24, color: '#bfdbfe', maxWidth: 1400, textAlign: 'center' }}>
-        {subtitle}
-      </div>
-    </AbsoluteFill>
-  );
+export const MontageScene: React.FC<{src:string; label:string; index:number}> = ({src,label,index})=>{
+  const frame=useCurrentFrame(); const {durationInFrames}=useVideoConfig(); const enter=spring({frame,fps:30,config:{damping:18,stiffness:120}});
+  return <AbsoluteFill style={{background:'linear-gradient(135deg,#09172f,#174ea6)',fontFamily:'Arial,sans-serif',justifyContent:'center',alignItems:'center'}}><div style={{position:'absolute',top:78,left:130,fontSize:18,letterSpacing:3,color:'#a8c8ff',fontWeight:700}}>AKADEMUS SIS · REAL PRODUCT</div><div style={{width:1380,height:760,background:'#fff',borderRadius:24,overflow:'hidden',boxShadow:'0 35px 100px #0006',transform:`translateY(${(1-enter)*50}px) scale(${.94+enter*.06})`,opacity:enter}}><div style={{height:48,background:'#f1f4f9',display:'flex',alignItems:'center',gap:9,padding:'0 20px'}}><b style={{color:'#ee6a6a'}}>●</b><b style={{color:'#e6b94c'}}>●</b><b style={{color:'#5ebd83'}}>●</b><div style={{marginLeft:16,color:'#76839a',fontSize:14}}>Akademus SIS · {label}</div></div><div style={{height:712,display:'flex',justifyContent:'center',alignItems:'center',background:'#f4f6fa'}}><Img src={staticFile(src)} style={{maxWidth:'100%',maxHeight:'100%',objectFit:'contain'}}/></div></div><div style={{position:'absolute',bottom:70,color:'#d7e5ff',fontSize:18,letterSpacing:1}}>ACTUAL INTERFACE · {label}</div></AbsoluteFill>;
 };
+
+export const ScreenshotScene: React.FC<{src:string; focusX:number; focusY:number; zoomFrom?:number; zoomTo?:number; eyebrow?:string; caption:string}> = ({src,focusX,focusY,zoomFrom=1.1,zoomTo=1.25,eyebrow,caption})=>{const frame=useCurrentFrame();const {durationInFrames}=useVideoConfig();const scale=interpolate(frame,[0,durationInFrames],[zoomFrom,zoomTo]);return <AbsoluteFill style={{background:'#f4f6fb',overflow:'hidden'}}><Img src={src} style={{position:'absolute',width:1920*scale,height:1080*scale,left:-((1920*scale-1920)*focusX),top:-((1080*scale-1080)*focusY)}}/><div style={{position:'absolute',bottom:0,width:'100%',padding:50,background:'linear-gradient(transparent,#07152be8)',color:WHITE,textAlign:'center',fontFamily:'Arial,sans-serif'}}><Caption eyebrow={eyebrow} text={caption}/></div></AbsoluteFill>};
+export const ClipScene: React.FC<{src:string;eyebrow?:string;caption:string;startFrom?:number;scale?:number;focusX?:number;focusY?:number}> = ({src,eyebrow,caption,startFrom=0,scale=1,focusX=.5,focusY=.5})=><ScreenshotScene src={src} focusX={focusX} focusY={focusY} zoomFrom={scale} zoomTo={scale} eyebrow={eyebrow} caption={caption}/>;

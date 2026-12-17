@@ -25,7 +25,7 @@ try {
     -i (Join-Path $assets 'audio\narration.wav') `
     -i (Join-Path $assets 'audio\music.wav') `
     -filter_complex '[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[aout]' `
-    -map 0:v -map '[aout]' -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k $final
+    -map 0:v -map '[aout]' -vf 'format=yuv420p' -color_range tv -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k $final
 if ($LASTEXITCODE -ne 0) { throw 'ffmpeg mux failed' }
 
 Write-Host "Wrote $final"

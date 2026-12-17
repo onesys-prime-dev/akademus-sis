@@ -78,3 +78,18 @@ Branch: 2026-12-17-akademus-promo-video
 - [x] Task 9: QA review pass
 
 Final review: self-review (no fresh reviewer dispatched); output verified by ffprobe + per-scene frame extraction.
+
+## Motion-design rebuild (2026-12-17)
+
+- Replaced role-scene screenshot pans with illustrated animated cards for admin access,
+  registrar workflows, student enlistment/clearance, faculty grades, chairperson scheduling,
+  dean grade approvals, finance ledger, and notification/branding.
+- Added real Akademus logo under `assets/brand/` and used it in the title/closing lockups.
+- Added an actual-product montage with four screens. Overview and cashier captures are
+  cropped above personal rows; no full account/ledger captures are shown in the montage.
+- Kept the fixed 0, 6, 14, 22, 32, 42, 52, 62, 74, and 82 second scene boundaries.
+- Rebuilt `akademus-sis-promo.mp4`; ffprobe confirms H.264 1920×1080 30/1 yuv420p,
+  AAC audio, and 90.000 seconds. Extracted and inspected representative frames; checked
+  scene boundaries against music quiet/blip positions. `git status -- public/` is clean.
+- Limit: role screens are illustrative cards, while only the montage uses actual product
+  captures. Counter values in the registrar illustration are sample placeholders.
