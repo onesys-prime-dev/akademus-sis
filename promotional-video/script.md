@@ -47,9 +47,9 @@ Target pace: ~150 words/minute (2.5 words/second). Word count must land within �
 
 ## Scene 8 — dean_finance (12.0s, target 30, band 25.5–34.5)
 
-> "Deans approve graduation clearances with full visibility into every requirement. Finance teams track tuition, fees, and payments in one running ledger — so nothing ever falls through the cracks."
+> "Deans review grade approvals and enlistment exceptions with full visibility into every request. Finance teams track tuition, fees, and payments in one running ledger — so nothing falls through."
 
-30 words — within band.
+29 words — within band.
 
 ## Scene 9 — notifications_branding (8.0s, target 20, band 17–23)
 
