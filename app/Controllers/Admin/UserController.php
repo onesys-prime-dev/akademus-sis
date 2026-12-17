@@ -460,6 +460,10 @@ class UserController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        if ($this->blocksSuperadminTarget($user)) {
+            return $this->denyAccess();
+        }
+
         $rules = [
             'username'          => 'required|max_length[100]',
             'email'             => 'required|valid_email',
@@ -680,6 +684,10 @@ class UserController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        if ($this->blocksSuperadminTarget($user)) {
+            return $this->denyAccess();
+        }
+
         $manualPassword = trim((string) $this->request->getPost('password'));
 
         $reopenModal = ['type' => 'reset-password', 'id' => (int) $id, 'username' => $user->username];
@@ -745,6 +753,10 @@ class UserController extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        if ($this->blocksSuperadminTarget($user)) {
+            return $this->denyAccess();
+        }
+
         $user->active = 1;
         $users->save($user);
 
@@ -771,6 +783,10 @@ class UserController extends BaseController
 
         if (! $user) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        if ($this->blocksSuperadminTarget($user)) {
+            return $this->denyAccess();
         }
 
         $user->active = 0;
@@ -938,6 +954,20 @@ class UserController extends BaseController
     private function denyAccess()
     {
         return $this->response->setStatusCode(403)->setBody('Forbidden');
+    }
+
+    /**
+     * A superadmin account's access comes from the untouched group-matrix
+     * wildcards, so an admin-group account — even one holding
+     * users.manage-admins — must never be able to edit, demote, reset the
+     * password of, or (de)activate a superadmin: any of those is a
+     * takeover path around the access panel, which already refuses
+     * superadmin targets outright. Only a superadmin may act on a
+     * superadmin account.
+     */
+    private function blocksSuperadminTarget(User $user): bool
+    {
+        return $user->inGroup('superadmin') && ! auth()->user()->inGroup('superadmin');
     }
 
     /**

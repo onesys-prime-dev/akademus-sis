@@ -293,4 +293,39 @@ final class AdminAccessPanelTest extends CIUnitTestCase
         $this->assertSame([], $this->fresh(3603)->getPermissions() ?? []);
         $this->assertTrue($this->fresh(3602)->can('curriculum.manage')); // superadmin via matrix, unaffected
     }
+
+    public function testSuperadminTargetsCannotBeManagedByAdminGroupActors(): void
+    {
+        $super = $this->makeUser(3700, 'superadmin');
+        $this->makeUser(3701, 'superadmin');
+
+        // Full Administrator capabilities — but not a superadmin actor.
+        $actor = $this->makeUser(3702, 'admin', 'admin.access', 'users.edit', 'users.manage-admins');
+
+        // Demotion via update() is blocked…
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/update/3701', [
+            'username' => 'testuser3701', 'email' => 'super2@example.com', 'role' => 'admin', csrf_token() => csrf_hash(),
+        ])->assertStatus(403);
+        $this->seeInDatabase('auth_groups_users', ['user_id' => 3701, 'group' => 'superadmin']);
+
+        // …as are the other takeover doors: password reset and (de)activation.
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/reset-password/3701', [
+            'password' => 'newpassword123', csrf_token() => csrf_hash(),
+        ])->assertStatus(403);
+
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/deactivate/3701', [csrf_token() => csrf_hash()])->assertStatus(403);
+
+        $this->actingAs($actor);
+        $this->withSession()->post('/admin/users/activate/3701', [csrf_token() => csrf_hash()])->assertStatus(403);
+        $this->seeInDatabase('users', ['id' => 3701, 'active' => 1]);
+
+        // A superadmin actor is not blocked by this guard.
+        $this->actingAs($super);
+        $this->withSession()->post('/admin/users/update/3701', [
+            'username' => 'testuser3701', 'email' => 'super2@example.com', 'role' => 'admin', csrf_token() => csrf_hash(),
+        ])->assertRedirect();
+    }
 }
